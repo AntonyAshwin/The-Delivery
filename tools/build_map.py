@@ -17,10 +17,13 @@ ROAD_W = {  # full carriageway width in meters
 }
 
 d = json.load(open(os.path.join(os.path.dirname(__file__), 'osm.json')))
-out = {'center': [LAT0, LON0], 'radius': CFG['MAP_RADIUS'], 'roads': [], 'buildings': [], 'green': [], 'parking': []}
+out = {'center': [LAT0, LON0], 'radius': CFG['MAP_RADIUS'], 'roads': [], 'buildings': [], 'green': [], 'parking': [], 'places': []}
 
 for e in d['elements']:
     t = e.get('tags', {})
+    if e['type'] == 'node' and 'place' in t and 'name' in t:
+        out['places'].append({'name': t['name'], 'p': P(e)})
+        continue
     if e['type'] != 'way' or 'geometry' not in e:
         continue
     pts = [P(g) for g in e['geometry']]
@@ -34,7 +37,7 @@ for e in d['elements']:
             one = 1
         elif t.get('oneway') == '-1':
             one = -1
-        out['roads'].append({'cls': hw, 'w': w, 'one': one, 'ids': e['nodes'], 'pts': pts})
+        out['roads'].append({'cls': hw, 'w': w, 'one': one, 'ids': e['nodes'], 'pts': pts, **({'name': t['name']} if 'name' in t else {})})
     elif 'building' in t:
         if len(pts) > 1 and pts[0] == pts[-1]:
             pts = pts[:-1]

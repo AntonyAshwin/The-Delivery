@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { vehicleGeometry, pickWeighted } from './vehicles.js';
+import { vehicleGeometry, pickWeighted, VEHICLE_BY_ID } from './vehicles.js';
 import { Obstacles, Grid, corners, bbox, pointInPoly, CAR, obbOverlap } from './sim.js';
 
 export function rng(seed) {
@@ -84,14 +84,18 @@ function boxAt(x, y, y0, sx, sy, sz, th, c, tiltZ = 0) {
 }
 
 // windows, floor ledges, balconies, parapet, water tank, stair room, solar panels
-function buildingDetails(pts0, h, wall, roof, r) {
+function buildingDetails(pts0, h, wall, roof, r, onMain = () => false) {
   const out = [];
   let area = 0;
   for (let i = 0; i < pts0.length; i++) { const a = pts0[i], b = pts0[(i + 1) % pts0.length]; area += a[0] * b[1] - b[0] * a[1]; }
   area /= 2;
   const pts = area < 0 ? pts0.slice().reverse() : pts0;
-  const floors = Math.max(1, Math.round((h - 0.3) / 3.1));
-  const fh = (h - 0.3) / floors;
+  // every building gets its own storey height; many have a taller ground floor (shop level)
+  const H = h - 0.3, floors = Math.max(1, Math.round(H / (2.7 + r() * 1.1)));
+  const gnd = floors > 1 ? Math.min(H / floors * (r() < 0.5 ? 1 : 1.15 + r() * 0.35), H - 2.7 * (floors - 1)) : H;
+  const fh = floors > 1 ? (H - gnd) / (floors - 1) : H;
+  const lv = (f) => (f === 0 ? 0 : gnd + (f - 1) * fh); // bottom elevation of floor f
+  const hasLedges = r() < 0.4; // floor-line ledges only on some buildings, so not every wall shows the same stripes
   const glass = tc(pick(r, GLASS)), frame = tc('#f1eee6'), ledge = tc(pick(r, ACCENTS)), railing = tc('#9db8c0');
   const par = [], pos = [], nor = [], col = [];
   const quad = (a, b, c, d, nx, nz, color) => {
@@ -110,9 +114,27 @@ function buildingDetails(pts0, h, wall, roof, r) {
     if (len < 2.6) continue;
     const mid = (p[0] + q[0]) / 2, mid2 = (p[1] + q[1]) / 2;
     // floor ledge
-    for (let f = 1; f < floors; f++) par.push(boxAt(mid + nx * 0.06, mid2 + ny * 0.06, f * fh + 0.15, len, 0.16, 0.12, th, ledge));
+    if (hasLedges) for (let f = 1; f < floors; f++) par.push(boxAt(mid + nx * 0.06, mid2 + ny * 0.06, lv(f) + 0.15, len, 0.16, 0.12, th, ledge));
+    const com = onMain(mid, mid2); // wall faces a main road: shopfronts, no compound wall or pots
+    if (com) {
+      const shop = tc(pick(r, ['#7d8489', '#8f969a', '#6f7a80', '#a9a39a']));
+      const sign = tc(pick(r, ['#c8342b', '#1f5fa8', '#f0b429', '#2e8b57', '#f4f1ea', '#8a3fa0', '#e8742c']));
+      const sh = Math.min(gnd, 3.2);
+      const e0 = 0.35, e1 = len - 0.35;
+      if (e1 - e0 > 1.5) {
+        const n = Math.max(1, Math.floor((e1 - e0) / 3.2)), sw = (e1 - e0) / n;
+        for (let k = 0; k < n; k++) {
+          const a = e0 + sw * k + 0.12, b = e0 + sw * (k + 1) - 0.12, cm = (a + b) / 2;
+          const bx = p[0] + ux * cm, by = p[1] + uy * cm;
+          const P = (along, yy, off) => [bx + ux * along + nx * off, yy, -(by + uy * along + ny * off)];
+          const hw2 = (b - a) / 2, open = r() < 0.5;
+          quad(P(-hw2, 0.05, OFF + 0.03), P(hw2, 0.05, OFF + 0.03), P(hw2, sh - 0.75, OFF + 0.03), P(-hw2, sh - 0.75, OFF + 0.03), nx, -ny, open ? glass : shop);
+          par.push(boxAt(bx + nx * 0.12, by + ny * 0.12, sh - 0.7, b - a, 0.6, 0.12, th, sign));
+        }
+      }
+    }
     // compound wall with a gate and potted plants along the ground floor
-    if (len > 4.5 && r() < 0.45) {
+    if (!com && len > 4.5 && r() < 0.45) {
       const gw = 2.2, gs = len * (0.25 + r() * 0.5), wc = tc(pick(r, WALLS)).multiplyScalar(0.9);
       const seg = (a, b, hgt, colr, th2 = th, thick = 0.15, base = 0) => {
         const l2 = b - a; if (l2 < 0.2) return;
@@ -125,16 +147,16 @@ function buildingDetails(pts0, h, wall, roof, r) {
       seg(gs - gw / 2 - 0.12, gs - gw / 2, 1.5, wc, th, 0.3);
       seg(gs + gw / 2, gs + gw / 2 + 0.12, 1.5, wc, th, 0.3);
     }
-    for (let k = 0; k < 2; k++) if (r() < 0.5) {
+    if (!com) for (let k = 0; k < 2; k++) if (r() < 0.5) {
       const s2 = r() * len, px = p[0] + ux * s2 + nx * 0.55, py = p[1] + uy * s2 + ny * 0.55;
       par.push(colored(new THREE.CylinderGeometry(0.2, 0.15, 0.35, 7).translate(px, 0.18, -py), tc('#a5593a')));
       par.push(colored(new THREE.IcosahedronGeometry(0.28, 0).translate(px, 0.55, -py), tc(pick(r, ['#3f7a2f', '#4d8a36', '#2f6a2a']))));
     }
     const nWin = Math.max(1, Math.floor((len - 0.8) / 3));
     const step = len / nWin;
-    for (let f = 0; f < floors && winBudget > 0; f++) {
+    for (let f = com ? 1 : 0; f < floors && winBudget > 0; f++) {
       for (let k = 0; k < nWin; k++) {
-        const s = step * (k + 0.5), w = Math.min(1.3, step * 0.5), y0 = f * fh + 0.3 + 0.9, y1 = y0 + 1.25;
+        const s = step * (k + 0.5), w = Math.min(1.3, step * 0.5), y0 = lv(f) + 0.3 + 0.9, y1 = y0 + 1.25;
         // ground floor: leave a shutter/door every so often
         const isDoor = f === 0 && k === 0 && r() < 0.5;
         const bx = p[0] + ux * s, by = p[1] + uy * s;
@@ -144,7 +166,7 @@ function buildingDetails(pts0, h, wall, roof, r) {
         quad(P(-w / 2 - 0.08, lo - 0.08, OFF), P(w / 2 + 0.08, lo - 0.08, OFF), P(w / 2 + 0.08, y1 + 0.08, OFF), P(-w / 2 - 0.08, y1 + 0.08, OFF), nx, -ny, frame);
         quad(P(-w / 2, lo, OFF + 0.02), P(w / 2, lo, OFF + 0.02), P(w / 2, y1, OFF + 0.02), P(-w / 2, y1, OFF + 0.02), nx, -ny, dark);
         winBudget--;
-        if (f > 0 && r() < 0.35) par.push(boxAt(bx + nx * 0.45, by + ny * 0.45, f * fh + 0.15, w + 0.9, 0.14, 0.9, th, ledge), boxAt(bx + nx * 0.88, by + ny * 0.88, f * fh + 0.3, w + 0.9, 0.9, 0.06, th, railing));
+        if (f > 0 && r() < 0.35) par.push(boxAt(bx + nx * 0.45, by + ny * 0.45, lv(f) + 0.15, w + 0.9, 0.14, 0.9, th, ledge), boxAt(bx + nx * 0.88, by + ny * 0.88, lv(f) + 0.3, w + 0.9, 0.9, 0.06, th, railing));
       }
     }
   }
@@ -187,6 +209,21 @@ export function buildWorld(map, scene) {
   const obstacles = new Obstacles(bs);
   world.obstacles = obstacles;
 
+  const mainSegs = [];
+  for (const rd of map.roads) {
+    if (!(rd.cls === 'secondary' || rd.cls === 'tertiary' || rd.w >= 10)) continue;
+    for (let k = 0; k < rd.pts.length - 1; k++) mainSegs.push([rd.pts[k], rd.pts[k + 1], rd.w / 2]);
+  }
+  const onMain = (x, y) => {
+    for (const [a, b, hw] of mainSegs) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+      if (Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) - hw < 9) return true;
+    }
+    return false;
+  };
+  world.onMain = onMain;
+
   const CH = 150;
   const chunks = new Map();
   bs.forEach((b, i) => {
@@ -210,7 +247,7 @@ export function buildWorld(map, scene) {
     const ck = Math.floor(x0 / CH) + ',' + Math.floor(y0 / CH);
     if (!chunks.has(ck)) chunks.set(ck, []);
     chunks.get(ck).push(g);
-    for (const eg of buildingDetails(b.pts, h, wall, roof, r)) chunks.get(ck).push(eg);
+    for (const eg of buildingDetails(b.pts, h, wall, roof, r, onMain)) chunks.get(ck).push(eg);
   });
   const bMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   for (const gs of chunks.values()) {
@@ -363,7 +400,7 @@ export function buildWorld(map, scene) {
           if (tr() < 0.4 && free(x, y, 2.5, 1.2)) treePts.push([x, y, 0]);
           const ob = hw + 0.9 + tr() * 1.5;
           const bx = p[0] + ux * (s + 3) - uy * ob * side, by = p[1] + uy * (s + 3) + ux * ob * side;
-          if (tr() < 0.3 && free(bx, by, 0.8, 0.5)) bushPts.push([bx, by]);
+          if (tr() < 0.3 && !world.onMain(bx, by) && free(bx, by, 0.8, 0.5)) bushPts.push([bx, by]);
         }
     }
   }
@@ -372,7 +409,7 @@ export function buildWorld(map, scene) {
     const a = tr() * Math.PI * 2, d = Math.sqrt(tr()) * R;
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
     if (tr() < 0.6) { if (free(x, y, 2.5, 1.5)) treePts.push([x, y, 0]); }
-    else if (free(x, y, 0.8, 0.5)) bushPts.push([x, y]);
+    else if (!onMain(x, y) && free(x, y, 0.8, 0.5)) bushPts.push([x, y]);
   }
   for (const gz of map.green) {
     const [x0, y0, x1, y1] = bbox(gz.pts);
@@ -531,35 +568,16 @@ export function buildWorld(map, scene) {
     scene.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#1e1e1e' })));
   }
   if (bikes.length) {
-    const bg = mergeGeometries([
-      new THREE.BoxGeometry(1.7, 0.45, 0.28).translate(0, 0.5, 0),
-      new THREE.BoxGeometry(0.7, 0.15, 0.3).translate(-0.25, 0.82, 0),
-      new THREE.BoxGeometry(0.1, 0.5, 0.6).translate(0.7, 0.9, 0),
-      new THREE.CylinderGeometry(0.3, 0.3, 0.12, 8).rotateX(Math.PI / 2).translate(0.65, 0.3, 0),
-      new THREE.CylinderGeometry(0.3, 0.3, 0.12, 8).rotateX(Math.PI / 2).translate(-0.65, 0.3, 0),
-    ]);
-    const bm = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial(), bikes.length);
-    const BC = ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'];
-    const M2 = new THREE.Matrix4();
-    bikes.forEach(([x, y, th], i) => { bm.setMatrixAt(i, M2.makeRotationY(th).setPosition(x, 0, -y)); bm.setColorAt(i, tc(pick(fr, BC))); });
-    bm.castShadow = true;
-    scene.add(bm);
+    const veh = VEHICLE_BY_ID.parkedbike, fr2 = rng(77);
+    const set = new CarSet(scene, bikes.map(() => ({ veh, color: veh.colors[Math.floor(fr2() * veh.colors.length)] })));
+    bikes.forEach(([x, y, th], i) => set.setPose(i, x, y, th));
+    set.commit();
   }
   if (autos.length) {
-    const lower = new THREE.InstancedMesh(mergeGeometries([
-      new THREE.BoxGeometry(2.3, 0.6, 1.3).translate(-0.1, 0.55, 0),
-      new THREE.BoxGeometry(0.5, 0.5, 0.5).translate(1.15, 0.45, 0),
-    ]), new THREE.MeshLambertMaterial({ color: '#1f1f1f' }), autos.length);
-    const top = new THREE.InstancedMesh(mergeGeometries([
-      new THREE.BoxGeometry(1.5, 0.12, 1.35).translate(-0.4, 1.8, 0),
-      new THREE.BoxGeometry(0.6, 0.12, 1.1).translate(0.6, 1.55, 0).rotateZ(0),
-      new THREE.BoxGeometry(1.3, 0.8, 1.3).translate(-0.4, 1.0, 0),
-    ]), new THREE.MeshLambertMaterial(), autos.length);
-    const AC = ['#e9b42c', '#e9b42c', '#3f8f4a', '#e9b42c', '#c9a227'];
-    const M3 = new THREE.Matrix4();
-    autos.forEach(([x, y, th], i) => { M3.makeRotationY(th).setPosition(x, 0, -y); lower.setMatrixAt(i, M3); top.setMatrixAt(i, M3); top.setColorAt(i, tc(pick(fr, AC))); });
-    lower.castShadow = top.castShadow = true;
-    scene.add(lower, top);
+    const veh = VEHICLE_BY_ID.auto, fr3 = rng(78);
+    const set = new CarSet(scene, autos.map(() => ({ veh, color: veh.colors[Math.floor(fr3() * veh.colors.length)] })));
+    autos.forEach(([x, y, th], i) => set.setPose(i, x, y, th));
+    set.commit();
   }
   world.stats = { buildings: bs.length, roads: map.roads.length, trees: treePts.length, bushes: bushPts.length, parked: parked.length };
   return world;

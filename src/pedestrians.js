@@ -56,7 +56,7 @@ export class Pedestrians {
     for (let i = 0; i < cap; i++) {
       const p = i >= count ? null : {
         x: 0, y: 0, th: 0, vx: 0, vy: 0, speed: 0.9 + this.r() * 0.7, phase: this.r() * 6.28,
-        side: this.r() < 0.5 ? 1 : -1, mag: 0.1 + this.r() * 0.3, stuck: 0, hold: false, flee: false,
+        side: this.r() < 0.5 ? 1 : -1, mag: this.r() < 0.04 ? 0.1 + this.r() * 0.25 : 0.6 + this.r() * 0.3, // 4% stroll down the middle, the rest keep to the sides stuck: 0, hold: false, flee: false,
       };
       if (p) { this.place(p, null); this.list.push(p); }
       const shirt = tc(pick(this.r, SHIRTS)), pants = tc(pick(this.r, PANTS));

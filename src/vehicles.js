@@ -121,7 +121,7 @@ function limb(p, q, th, c) {
 }
 
 function bikeShape(o) {
-  const { wb } = o, t = new Parts();
+  const { wb, rider = true } = o, t = new Parts();
   const metal = col('#1c1c1e'), shirt = col('#3b6fa0'), pants = col('#2f3340'), skin = col('#b9825a'), helmet = col('#d9d4c8');
   t.db(0.6, 0.28, 0.24, -0.05, 0.45, 0, metal); // engine
   t.pb(0.55, 0.2, 0.26, 0.28, 0.82, 0); // tank
@@ -134,10 +134,23 @@ function bikeShape(o) {
   t.pb(0.4, 0.05, 0.14, wb / 2, 0.6, 0); // front mudguard
   t.db(0.08, 0.06, 0.62, 0.58, 1.04, 0, metal); // handlebar
   t.db(0.12, 0.17, 0.2, 0.7, 0.98, 0, HEAD); // headlight
-  // rider: torso leaning forward, arms to the grips, thighs and shins to the footrests
-  t.d(tint(new THREE.BoxGeometry(0.28, 0.58, 0.36).rotateZ(-0.35).translate(-0.12, 1.2, 0), shirt));
-  t.d(tint(new THREE.IcosahedronGeometry(0.17, 1).translate(0.06, 1.62, 0), helmet));
+  // finer detail: rear fender and number plate, mirrors, footrests, chain guard, brake disc, kickstand
+  t.pb(0.5, 0.04, 0.17, -0.72, 0.5, 0);
+  t.db(0.03, 0.12, 0.2, -0.93, 0.5, 0, col('#e8e4d0'));
   for (const s of [1, -1]) {
+    t.d(limb([0.6, 1.06, s * 0.3], [0.5, 1.32, s * 0.36], 0.025, metal)); // mirror stalk
+    t.db(0.05, 0.08, 0.14, 0.5, 1.34, s * 0.36, metal); // mirror
+    t.db(0.18, 0.03, 0.08, 0.05, 0.3, s * 0.17, metal); // footrest
+  }
+  t.db(0.7, 0.03, 0.04, -0.3, 0.3, -0.12, metal); // chain guard
+  t.db(0.03, 0.2, 0.2, wb / 2, 0.3, 0.07, col('#8a8d92')); // front brake disc
+  t.d(limb([-0.1, 0.4, 0.14], [0.0, 0.06, 0.3], 0.03, metal)); // kickstand
+  if (rider) {
+    // rider: torso leaning forward, arms to the grips, thighs and shins to the footrests
+    t.d(tint(new THREE.BoxGeometry(0.28, 0.58, 0.36).rotateZ(-0.35).translate(-0.12, 1.2, 0), shirt));
+    t.d(tint(new THREE.IcosahedronGeometry(0.17, 1).translate(0.06, 1.62, 0), helmet));
+  }
+  for (const s of rider ? [1, -1] : []) {
     t.d(limb([-0.02, 1.4, s * 0.19], [0.58, 1.05, s * 0.29], 0.1, shirt)); // arm to the handlebar
     t.d(tint(new THREE.IcosahedronGeometry(0.06, 0).translate(0.58, 1.05, s * 0.29), skin)); // hand
     t.d(limb([-0.25, 0.88, s * 0.14], [0.22, 0.78, s * 0.2], 0.14, pants)); // thigh
@@ -164,6 +177,8 @@ export const VEHICLES = [
   mk('truck', 'Mahindra Bolero Pickup', { L: 5.0, W: 1.7, H: 1.9, mass: 1900, power: 62, wb: 3.0, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 5.0, W: 1.7, H: 1.9, wb: 3.0 }) }),
   mk('auto', 'Auto Rickshaw', { L: 2.6, W: 1.35, H: 1.8, mass: 450, power: 9, wb: 2.0, maxSteer: 0.75, tune: { power: 16000, gearForce: [2300, 1900, 1500, 1200, 1000], vmax: 14, Iz: 380 }, speed: 0.8, wTraffic: 0.09, wParked: 0, colors: ['#e9b42c', '#e9b42c', '#3f8f4a', '#c9a227'], shape: () => autoShape({ L: 2.6, W: 1.35, wb: 2.0 }) }),
   mk('bike', 'Motorcycle', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
+  // parked two-wheelers along the kerb: same model, no rider
+  mk('parkedbike', 'Parked Motorcycle', { playable: false, L: 1.9, W: 0.7, H: 1.35, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1, wTraffic: 0, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3, rider: false }) }),
   mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#e9b42c'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
   mk('ambulance', 'Ambulance', { L: 5.2, W: 1.9, H: 2.3, mass: 2500, power: 90, wb: 3.2, maxSteer: 0.5, speed: 1.0, wTraffic: 0.005, wParked: 0.003, colors: ['#f2f2f0'], shape: () => { const t = vanShape({ L: 5.2, W: 1.9, H: 2.3, belt: 1.0, cab: [-2.6, -2.55, 1.55, 2.15], wb: 3.2, r: 0.35 }); const red = col('#c0222a'); t.db(2.2, 0.14, 1.94, -0.6, 1.1, 0, red).db(0.3, 0.14, 0.5, 0.2, 2.37, 0, red); return t; } }),
 ];

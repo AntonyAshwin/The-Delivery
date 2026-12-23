@@ -175,14 +175,18 @@ function startMission(m) {
   tpInit = false;
   showOverlay('Deliver !', '', [['Start', begin]]);
 }
-const camMode = $('camMode');
-camMode.value = localStorage.getItem('camMode') || 'iso';
-camMode.addEventListener('change', (e) => { localStorage.setItem('camMode', camMode.value); e.target.blur(); });
+const camMode = { value: localStorage.getItem('camMode') || 'iso' };
+const camBtns = [...document.querySelectorAll('#camBox button')];
+function setCam(v) {
+  camMode.value = v; localStorage.setItem('camMode', v);
+  camBtns.forEach((b) => b.classList.toggle('on', b.dataset.m === v));
+}
+camBtns.forEach((b) => b.addEventListener('click', (e) => { setCam(b.dataset.m); b.blur(); }));
+setCam(camMode.value);
 addEventListener('keydown', (e) => {
   if (e.code !== 'KeyC' || e.repeat) return;
   const o = ['iso', 'chase', 'third'];
-  camMode.value = o[(o.indexOf(camMode.value) + 1) % o.length];
-  localStorage.setItem('camMode', camMode.value);
+  setCam(o[(o.indexOf(camMode.value) + 1) % o.length]);
 });
 const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); } };
 const newMission = () => startMission(pickMission(Math.random));
@@ -236,6 +240,62 @@ function prerenderMap(map) {
   c.strokeStyle = '#d8d8d0'; c.lineCap = 'round'; c.lineJoin = 'round';
   for (const r of map.roads) { c.lineWidth = r.w * 0.9; c.beginPath(); r.pts.forEach(([x, y], i) => (i ? c.lineTo(X(x), Y(y)) : c.moveTo(X(x), Y(y)))); c.stroke(); }
 }
+let streetLabels = [], places = [];
+function buildLabels(map) {
+  const best = new Map();
+  for (const r of map.roads) {
+    if (!r.name) continue;
+    let len = 0, bi = 0, bl = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      const l = Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+      len += l; if (l > bl) { bl = l; bi = i; }
+    }
+    const b = best.get(r.name + '|' + Math.round(r.pts[0][0] / 400) + Math.round(r.pts[0][1] / 400));
+    if (!b || len > b.len) {
+      const a = r.pts[bi - 1], c = r.pts[bi];
+      best.set(r.name + '|' + Math.round(r.pts[0][0] / 400) + Math.round(r.pts[0][1] / 400), { name: r.name, x: (a[0] + c[0]) / 2, y: (a[1] + c[1]) / 2, len });
+    }
+  }
+  streetLabels = [...best.values()];
+  places = map.places || [];
+}
+function nearestStreet() {
+  let best = null, bd = 1e9;
+  for (const r of world.map.roads) {
+    if (!r.name) continue;
+    for (let i = 0; i < r.pts.length; i += 2) {
+      const d = Math.hypot(r.pts[i][0] - car.x, r.pts[i][1] - car.y);
+      if (d < bd) { bd = d; best = r.name; }
+    }
+  }
+  return bd < 40 ? best : '';
+}
+function nearestPlace() {
+  let best = '', bd = 1e9;
+  for (const p of places) {
+    const d = Math.hypot(p.p[0] - car.x, p.p[1] - car.y);
+    if (d < bd) { bd = d; best = p.name; }
+  }
+  return best;
+}
+let locT = 0, loc = '';
+function drawLabels(sc) {
+  mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.lineJoin = 'round';
+  const text = (t, x, y, px, col) => {
+    mctx.font = `600 ${px / sc}px sans-serif`;
+    mctx.lineWidth = 3 / sc; mctx.strokeStyle = '#000c'; mctx.strokeText(t, x, y);
+    mctx.fillStyle = col; mctx.fillText(t, x, y);
+  };
+  for (const l of streetLabels) {
+    const dx = l.x - car.x, dy = -(l.y - car.y);
+    if (Math.abs(dx) < 120 && Math.abs(dy) < 120) text(l.name, dx, dy, 9, '#fff');
+  }
+  for (const p of places) {
+    const dx = p.p[0] - car.x, dy = -(p.p[1] - car.y);
+    if (Math.hypot(dx, dy) > 130) continue;
+    text(p.name, dx, dy, 11, '#ffe08a');
+  }
+}
 function drawMini() {
   const S = mini.width, view = 300, sc = S / view;
   mctx.save();
@@ -243,6 +303,7 @@ function drawMini() {
   mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2, 0, 7); mctx.clip();
   mctx.translate(S / 2, S / 2); mctx.rotate(view.az); mctx.scale(sc, sc);
   mctx.drawImage(mapCanvas, -(car.x + 900), -(900 - car.y));
+  drawLabels(sc);
   let gx = mission.gx - car.x, gy = -(mission.gy - car.y);
   const gd = Math.hypot(gx, gy), lim = 130;
   if (gd > lim) { gx *= lim / gd; gy *= lim / gd; }
@@ -354,7 +415,8 @@ function frame(now) {
 
   // HUD
   const d = Math.hypot(car.x - mission.gx, car.y - mission.gy);
-  $('stats').innerHTML = `${Math.abs(car.vx * 3.6).toFixed(0)} km/h<br><small>⏱ ${elapsed.toFixed(1)} s</small>`;
+  if ((locT -= 1) < 0) { locT = 20; loc = [nearestStreet(), nearestPlace()].filter(Boolean).join(' · '); }
+  $('stats').textContent = loc ? '📍 ' + loc : '';
   $('dist').textContent = `${d.toFixed(0)} m`;
   const p = new THREE.Vector3(mission.gx, 0, -mission.gy).project(active);
   const q = new THREE.Vector3(car.x, 0, -car.y).project(active);
@@ -374,6 +436,7 @@ const tpLook = new THREE.Vector3();
   traffic = new Traffic(world, types, new CarSet(scene, types));
   if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT, traffic.drivers);
   prerenderMap(map);
+  buildLabels(map);
   resize();
   newMission();
   console.log('world', world.stats);
