@@ -95,12 +95,19 @@ function truckShape(o) {
 }
 
 function autoShape(o) {
-  const { L, W, wb } = o, t = new Parts();
-  t.db(2.3, 0.6, 1.3, -0.1, 0.55, 0, col('#1f1f1f')).db(0.5, 0.5, 0.5, 1.15, 0.45, 0, col('#1f1f1f'));
-  t.pb(1.5, 0.12, W, -0.4, 1.75, 0).pb(0.6, 0.12, 1.1, 0.6, 1.55, 0).pb(1.3, 0.8, 1.3, -0.4, 1.0, 0);
-  t.d(box(0.06, 0.5, 1.0, 0.95, 1.1, 0, GLASS));
-  t.db(0.06, 0.14, 0.3, 1.4, 0.7, 0, HEAD).db(0.06, 0.12, 0.3, -1.25, 0.8, 0, TAIL);
-  t.wheel(wb / 2 + 0.2, 0, 0.26, 0.14, true).wheel(-wb / 2, 0.62, 0.26, 0.14).wheel(-wb / 2, -0.62, 0.26, 0.14);
+  const t = new Parts(), canvas = col('#1b1b1d'), seat = col('#2c2c30');
+  t.db(2.3, 0.1, 1.0, -0.05, 0.38, 0, canvas); // chassis
+  t.pb(1.55, 0.5, 1.3, -0.45, 0.65, 0); // passenger body below the seat
+  t.pb(0.1, 1.0, 1.3, -1.25, 0.95, 0); // rear panel
+  t.db(0.55, 0.22, 1.15, -0.8, 0.98, 0, seat); // seat
+  t.db(0.1, 0.5, 1.15, -1.12, 1.3, 0, seat); // seat back
+  for (const z of [0.6, -0.6]) { t.db(0.06, 0.75, 0.06, 0.2, 1.35, z, canvas); t.db(0.06, 0.75, 0.06, -1.2, 1.35, z, canvas); } // roof posts
+  t.db(1.6, 0.07, 1.34, -0.5, 1.75, 0, canvas); // canvas roof
+  t.pb(0.9, 0.55, 0.8, 0.55, 0.7, 0); // nose / front body
+  t.d(box(0.05, 0.55, 1.1, 0.25, 1.28, 0, GLASS)); // windscreen
+  t.db(0.06, 0.06, 0.6, 0.58, 1.05, 0, canvas); // handlebar
+  t.db(0.05, 0.14, 0.2, 1.01, 0.85, 0, HEAD).db(0.05, 0.1, 0.2, -1.31, 0.9, 0, TAIL);
+  t.wheel(0.95, 0, 0.26, 0.14, true).wheel(-0.85, 0.62, 0.26, 0.14).wheel(-0.85, -0.62, 0.26, 0.14);
   return t;
 }
 
@@ -121,20 +128,20 @@ function bikeShape(o) {
 // mass kg, power kW, maxSteer rad, wb wheelbase m, speed = AI cruise factor, w = traffic / parked weight
 const mk = (id, name, o) => ({ id, name, ...o });
 export const VEHICLES = [
-  mk('smallhatch', 'Alto / WagonR / Kwid', { L: 3.5, W: 1.5, H: 1.52, mass: 800, power: 38, wb: 2.4, maxSteer: 0.62, speed: 0.95, wTraffic: 0.07, wParked: 0.1, colors: ['#f2f2f0', '#c9ccd1', '#a82a2a', '#2f4e86', '#6b6f76', '#e9b42c'], shape: () => carShape({ L: 3.5, W: 1.5, H: 1.52, belt: 0.95, cab: [-1.2, -1.1, 0.35, 0.85], wb: 2.4, r: 0.27 }) }),
-  mk('hatch', 'Swift / i20 / Tiago', { L: 3.85, W: 1.7, H: 1.52, mass: 1000, power: 62, wb: 2.45, maxSteer: 0.6, speed: 1.05, wTraffic: 0.17, wParked: 0.22, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#e8801f'], shape: () => carShape({ L: 3.85, W: 1.7, H: 1.52, belt: 0.95, cab: [-1.45, -1.3, 0.3, 0.95], wb: 2.45, r: 0.3 }) }),
-  mk('sedan', 'Dzire / Aura / Amaze', { L: 4.0, W: 1.7, H: 1.5, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.05, wTraffic: 0.12, wParked: 0.16, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#cdbfa0'], shape: () => carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }) }),
-  mk('midsedan', 'City / Verna / Ciaz', { L: 4.55, W: 1.75, H: 1.48, mass: 1200, power: 90, wb: 2.6, maxSteer: 0.55, speed: 1.1, wTraffic: 0.05, wParked: 0.05, colors: ['#f2f2f0', '#c9ccd1', '#1d1f22', '#6b6f76', '#2f4e86', '#a82a2a'], shape: () => carShape({ L: 4.55, W: 1.75, H: 1.48, belt: 0.95, cab: [-1.1, -0.85, 0.45, 1.15], wb: 2.6, r: 0.31 }) }),
-  mk('compactsuv', 'Nexon / Brezza / Venue / Sonet', { L: 3.95, W: 1.8, H: 1.62, mass: 1250, power: 85, wb: 2.5, maxSteer: 0.56, speed: 1.1, wTraffic: 0.14, wParked: 0.15, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#2f7a4d'], shape: () => carShape({ L: 3.95, W: 1.8, H: 1.62, belt: 1.0, clr: 0.2, cab: [-1.7, -1.55, 0.4, 1.0], wb: 2.5, r: 0.33, rails: true }) }),
-  mk('suv', 'Creta / Seltos / Scorpio / XUV700', { L: 4.5, W: 1.85, H: 1.7, mass: 1550, power: 105, wb: 2.7, maxSteer: 0.52, speed: 1.1, wTraffic: 0.09, wParked: 0.1, colors: ['#f2f2f0', '#1d1f22', '#1d1f22', '#6b6f76', '#c9ccd1', '#a82a2a', '#2f4e86'], shape: () => carShape({ L: 4.5, W: 1.85, H: 1.7, belt: 1.05, clr: 0.22, cab: [-2.0, -1.85, 0.5, 1.15], wb: 2.7, r: 0.35, rails: true }) }),
-  mk('mpv', 'Ertiga / Innova', { L: 4.6, W: 1.8, H: 1.75, mass: 1550, power: 95, wb: 2.75, maxSteer: 0.52, speed: 1.0, wTraffic: 0.06, wParked: 0.07, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#a82a2a'], shape: () => carShape({ L: 4.6, W: 1.8, H: 1.75, belt: 0.95, cab: [-2.15, -2.05, 0.8, 1.45], wb: 2.75, r: 0.33 }) }),
-  mk('van', 'Omni / Eeco', { L: 3.7, W: 1.5, H: 1.8, mass: 900, power: 40, wb: 2.35, maxSteer: 0.6, speed: 0.9, wTraffic: 0.04, wParked: 0.05, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#2f4e86'], shape: () => vanShape({ L: 3.7, W: 1.5, H: 1.8, belt: 0.9, cab: [-1.85, -1.8, 1.15, 1.6], wb: 2.35, r: 0.28 }) }),
-  mk('tempo', 'Tempo Traveller', { L: 5.5, W: 1.95, H: 2.35, mass: 2800, power: 100, wb: 3.4, maxSteer: 0.48, speed: 0.95, wTraffic: 0.02, wParked: 0.01, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#e8e0cc'], shape: () => vanShape({ L: 5.5, W: 1.95, H: 2.35, belt: 1.0, cab: [-2.75, -2.7, 1.65, 2.25], wb: 3.4, r: 0.36 }) }),
-  mk('bus', 'BMTC bus', { L: 11.5, W: 2.5, H: 3.2, mass: 11000, power: 150, wb: 5.9, maxSteer: 0.42, speed: 0.85, wTraffic: 0.015, wParked: 0.003, playable: false, colors: ['#2f5fa8', '#2f5fa8', '#e9e9e4'], shape: () => busShape({ L: 11.5, W: 2.5, H: 3.2, wb: 5.9 }) }),
-  mk('truck', 'Tata Ace / Bolero pickup', { L: 4.1, W: 1.55, H: 1.85, mass: 1300, power: 50, wb: 2.4, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 4.1, W: 1.55, wb: 2.4 }) }),
-  mk('auto', 'Auto-rickshaw', { L: 2.6, W: 1.35, H: 1.8, mass: 450, power: 9, wb: 2.0, maxSteer: 0.7, speed: 0.8, wTraffic: 0.09, wParked: 0, colors: ['#e9b42c', '#e9b42c', '#3f8f4a', '#c9a227'], shape: () => autoShape({ L: 2.6, W: 1.35, wb: 2.0 }) }),
-  mk('bike', 'Motorcycle / scooter', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
-  mk('taxi', 'Taxi (yellow-black)', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#e9b42c'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
+  mk('smallhatch', 'Maruti Alto', { L: 3.5, W: 1.5, H: 1.52, mass: 800, power: 38, wb: 2.4, maxSteer: 0.62, speed: 0.95, wTraffic: 0.07, wParked: 0.1, colors: ['#f2f2f0', '#c9ccd1', '#a82a2a', '#2f4e86', '#6b6f76', '#e9b42c'], shape: () => carShape({ L: 3.5, W: 1.5, H: 1.52, belt: 0.95, cab: [-1.2, -1.1, 0.35, 0.85], wb: 2.4, r: 0.27 }) }),
+  mk('hatch', 'Maruti Swift', { L: 3.85, W: 1.7, H: 1.52, mass: 1000, power: 62, wb: 2.45, maxSteer: 0.6, speed: 1.05, wTraffic: 0.17, wParked: 0.22, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#e8801f'], shape: () => carShape({ L: 3.85, W: 1.7, H: 1.52, belt: 0.95, cab: [-1.45, -1.3, 0.3, 0.95], wb: 2.45, r: 0.3 }) }),
+  mk('sedan', 'Maruti Dzire', { L: 4.0, W: 1.7, H: 1.5, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.05, wTraffic: 0.12, wParked: 0.16, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#cdbfa0'], shape: () => carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }) }),
+  mk('midsedan', 'Honda City', { L: 4.55, W: 1.75, H: 1.48, mass: 1200, power: 90, wb: 2.6, maxSteer: 0.55, speed: 1.1, wTraffic: 0.05, wParked: 0.05, colors: ['#f2f2f0', '#c9ccd1', '#1d1f22', '#6b6f76', '#2f4e86', '#a82a2a'], shape: () => carShape({ L: 4.55, W: 1.75, H: 1.48, belt: 0.95, cab: [-1.1, -0.85, 0.45, 1.15], wb: 2.6, r: 0.31 }) }),
+  mk('compactsuv', 'Tata Nexon', { L: 3.95, W: 1.8, H: 1.62, mass: 1250, power: 85, wb: 2.5, maxSteer: 0.56, speed: 1.1, wTraffic: 0.14, wParked: 0.15, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#2f7a4d'], shape: () => carShape({ L: 3.95, W: 1.8, H: 1.62, belt: 1.0, clr: 0.2, cab: [-1.7, -1.55, 0.4, 1.0], wb: 2.5, r: 0.33, rails: true }) }),
+  mk('suv', 'Hyundai Creta', { L: 4.5, W: 1.85, H: 1.7, mass: 1550, power: 105, wb: 2.7, maxSteer: 0.52, speed: 1.1, wTraffic: 0.09, wParked: 0.1, colors: ['#f2f2f0', '#1d1f22', '#1d1f22', '#6b6f76', '#c9ccd1', '#a82a2a', '#2f4e86'], shape: () => carShape({ L: 4.5, W: 1.85, H: 1.7, belt: 1.05, clr: 0.22, cab: [-2.0, -1.85, 0.5, 1.15], wb: 2.7, r: 0.35, rails: true }) }),
+  mk('mpv', 'Toyota Innova', { L: 4.6, W: 1.8, H: 1.75, mass: 1550, power: 95, wb: 2.75, maxSteer: 0.52, speed: 1.0, wTraffic: 0.06, wParked: 0.07, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#6b6f76', '#a82a2a'], shape: () => carShape({ L: 4.6, W: 1.8, H: 1.75, belt: 0.95, cab: [-2.15, -2.05, 0.8, 1.45], wb: 2.75, r: 0.33 }) }),
+  mk('van', 'Maruti Eeco', { L: 3.7, W: 1.5, H: 1.8, mass: 900, power: 40, wb: 2.35, maxSteer: 0.6, speed: 0.9, wTraffic: 0.04, wParked: 0.05, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#2f4e86'], shape: () => vanShape({ L: 3.7, W: 1.5, H: 1.8, belt: 0.9, cab: [-1.85, -1.8, 1.15, 1.6], wb: 2.35, r: 0.28 }) }),
+  mk('tempo', 'Force Traveller', { L: 5.5, W: 1.95, H: 2.35, mass: 2800, power: 100, wb: 3.4, maxSteer: 0.48, speed: 0.95, wTraffic: 0.02, wParked: 0.01, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#e8e0cc'], shape: () => vanShape({ L: 5.5, W: 1.95, H: 2.35, belt: 1.0, cab: [-2.75, -2.7, 1.65, 2.25], wb: 3.4, r: 0.36 }) }),
+  mk('bus', 'BMTC Bus', { L: 11.5, W: 2.5, H: 3.2, mass: 11000, power: 150, wb: 5.9, maxSteer: 0.42, speed: 0.85, wTraffic: 0.015, wParked: 0.003, playable: false, colors: ['#2f5fa8', '#2f5fa8', '#e9e9e4'], shape: () => busShape({ L: 11.5, W: 2.5, H: 3.2, wb: 5.9 }) }),
+  mk('truck', 'Tata Ace', { L: 4.1, W: 1.55, H: 1.85, mass: 1300, power: 50, wb: 2.4, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 4.1, W: 1.55, wb: 2.4 }) }),
+  mk('auto', 'Auto Rickshaw', { L: 2.6, W: 1.35, H: 1.8, mass: 450, power: 9, wb: 2.0, maxSteer: 0.75, tune: { power: 16000, gearForce: [2300, 1900, 1500, 1200, 1000], vmax: 14, Iz: 380 }, speed: 0.8, wTraffic: 0.09, wParked: 0, colors: ['#e9b42c', '#e9b42c', '#3f8f4a', '#c9a227'], shape: () => autoShape({ L: 2.6, W: 1.35, wb: 2.0 }) }),
+  mk('bike', 'Motorcycle', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
+  mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#e9b42c'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
   mk('ambulance', 'Ambulance', { L: 5.2, W: 1.9, H: 2.3, mass: 2500, power: 90, wb: 3.2, maxSteer: 0.5, speed: 1.0, wTraffic: 0.005, wParked: 0.003, colors: ['#f2f2f0'], shape: () => { const t = vanShape({ L: 5.2, W: 1.9, H: 2.3, belt: 1.0, cab: [-2.6, -2.55, 1.55, 2.15], wb: 3.2, r: 0.35 }); const red = col('#c0222a'); t.db(2.2, 0.14, 1.94, -0.6, 1.1, 0, red).db(0.3, 0.14, 0.5, 0.2, 2.37, 0, red); return t; } }),
 ];
 export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((v) => [v.id, v]));
@@ -149,6 +156,7 @@ for (const v of VEHICLES) {
     gearForce: B.gearForce.map((f) => f * s), brake: B.brake * k,
     reverse: 2600 * k, drag: 0.9 * (v.W * v.H) / (1.75 * 1.5), maxSteer: v.maxSteer,
   };
+  Object.assign(v.phys, v.tune);
 }
 
 export function pickWeighted(rand, key) {
@@ -177,7 +185,7 @@ export function vehicleGeometry(v) {
 }
 
 // full model for the player: body, steerable front wheels and an x-ray silhouette that shows through buildings
-export function makeVehicleModel(v, colorHex) {
+export function makeVehicleModel(v, colorHex, withXray = true) {
   const geo = vehicleGeometry(v);
   const g = new THREE.Group();
   const paintColor = v.colors.length === 1 ? v.colors[0] : colorHex;
@@ -199,6 +207,6 @@ export function makeVehicleModel(v, colorHex) {
     if (w.front) pivots.push(piv);
   }
   const xray = new THREE.MeshBasicMaterial({ color: '#ff6a5e', transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
-  for (const geom of [geo.paint, geo.darkNoWheels].filter(Boolean)) { const m = new THREE.Mesh(geom, xray); m.renderOrder = 10; g.add(m); }
+  if (withXray) for (const geom of [geo.paint, geo.darkNoWheels].filter(Boolean)) { const m = new THREE.Mesh(geom, xray); m.renderOrder = 10; g.add(m); }
   return { group: g, wheels: pivots };
 }

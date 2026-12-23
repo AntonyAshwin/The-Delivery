@@ -19,7 +19,11 @@
   #overlay p { margin: 0; white-space: pre-line; font-size: 17px; max-width: 520px; line-height: 1.45; padding: 0 16px; }
   #pick { display: none; gap: 14px; align-items: center; }
   #pick.on { display: flex; }
-  #pick select { font-size: 15px; padding: 5px 8px; border-radius: 6px; }
+  #pick .card { text-align: center; }
+  #pick canvas { width: 330px; height: 195px; max-width: 70vw; background: #ffffff1c; border-radius: 14px; }
+  #vname { font-size: 20px; font-weight: 700; margin-top: 6px; }
+  #vsub { font-size: 13px; opacity: .7; }
+  .arr { font-size: 44px; line-height: 1; background: #0006; color: #fff; border: 0; border-radius: 50%; width: 54px; height: 54px; cursor: pointer; }
   .btns { display: flex; gap: 12px; }
   button.b { font-size: 18px; padding: 12px 22px; border: 0; border-radius: 10px; background: #ffd23c; color: #222; font-weight: 700; cursor: pointer; }
   button.b.alt { background: #fff; }
@@ -41,7 +45,7 @@
   <div class="grp"><div class="t" id="tl">◀</div><div class="t" id="tr">▶</div></div>
   <div class="grp"><div class="t" id="tb">▼</div><div class="t" id="tg">▲</div></div>
 </div>
-<div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><label>Vehicle <select id="veh"></select></label><label>Colour <select id="vcol"></select></label></div><div class="btns"></div></div>
+<div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><button id="prev" class="arr">‹</button><div class="card"><canvas id="pv" width="440" height="260"></canvas><div id="vname"></div><div id="vsub">← → to choose</div></div><button id="next" class="arr">›</button></div><div class="btns"></div></div>
 <div id="attr">Map data © OpenStreetMap contributors (ODbL)</div>
 <script type="module" src="/src/main.js"></script>
 </body>

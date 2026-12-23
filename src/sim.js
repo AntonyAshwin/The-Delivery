@@ -64,6 +64,7 @@ function sub(c, inp, dt) {
       c.gear = g;
       const fmax = c.shift > 0 ? 0 : P.gearForce[g];
       drive = Math.min(fmax, P.power / Math.max(sp, 3)) * t;
+      if (P.vmax) drive *= Math.max(0, Math.min(1, (P.vmax - sp) / 2)); // low top speed: thrust fades out near vmax
     } else drive = -(P.reverse || 2600) * -t;
   }
   if (c.shift > 0) c.shift -= dt;

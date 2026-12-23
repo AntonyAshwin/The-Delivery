@@ -48,14 +48,14 @@ addEventListener('resize', resize);
 addEventListener('wheel', (e) => { zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); resize(); }, { passive: true });
 
 // ---------- player car model (rebuilt when the vehicle choice changes) ----------
-const choice = { id: localStorage.getItem('vehicle') || 'hatch', color: null };
+const choice = { id: localStorage.getItem('vehicle') || 'hatch' };
 if (!VEHICLE_BY_ID[choice.id] || VEHICLE_BY_ID[choice.id].playable === false) choice.id = 'hatch';
 const playerVeh = () => VEHICLE_BY_ID[choice.id];
 let player = null;
 function makePlayer() {
   if (player) scene.remove(player.group);
   const v = playerVeh();
-  player = makeVehicleModel(v, choice.color && v.colors.includes(choice.color) ? choice.color : v.colors[0]);
+  player = makeVehicleModel(v, v.colors[0]);
   scene.add(player.group);
 }
 
@@ -88,7 +88,7 @@ function showOverlay(title, text, buttons) {
   overlay.classList.remove('hidden');
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = text;
-  $('pick').classList.toggle('on', title.startsWith('Reach'));
+  $('pick').classList.toggle('on', title === 'Deliver !');
   const b = overlay.querySelector('.btns');
   b.innerHTML = '';
   for (const [label, fn, alt] of buttons) {
@@ -100,19 +100,44 @@ function showOverlay(title, text, buttons) {
   }
 }
 
-const vehSel = $('veh'), colSel = $('vcol');
-VEHICLES.filter((v) => v.playable !== false).forEach((v) => vehSel.add(new Option(`${v.name} (${v.L} m)`, v.id)));
-function fillColors() {
-  colSel.innerHTML = '';
+// ---------- vehicle carousel on the start screen ----------
+const options = VEHICLES.filter((v) => v.playable !== false);
+const pvRenderer = new THREE.WebGLRenderer({ canvas: $('pv'), antialias: true, alpha: true });
+pvRenderer.setSize(440, 260, false);
+const pvScene = new THREE.Scene();
+pvScene.add(new THREE.HemisphereLight('#ffffff', '#8a8068', 1.3));
+const pvSun = new THREE.DirectionalLight('#fff3dc', 1.6);
+pvSun.position.set(4, 8, 5);
+pvScene.add(pvSun);
+const pvCam = new THREE.PerspectiveCamera(30, 440 / 260, 0.1, 100);
+let pvModel = null;
+function showPreview() {
+  if (pvModel) pvScene.remove(pvModel.group);
   const v = playerVeh();
-  v.colors.filter((c, i, a) => a.indexOf(c) === i).forEach((c) => colSel.add(new Option(c, c)));
-  colSel.parentElement.style.display = v.colors.length > 1 ? '' : 'none';
-  if (!v.colors.includes(choice.color)) choice.color = v.colors[0];
-  colSel.value = choice.color;
+  pvModel = makeVehicleModel(v, v.colors[0], false);
+  pvScene.add(pvModel.group);
+  const d = Math.max(v.L * 1.7, v.H * 3.2, 5);
+  pvCam.position.set(d * 0.75, d * 0.5, d * 0.75);
+  pvCam.lookAt(0, v.H * 0.4, 0);
+  $('vname').textContent = v.name;
 }
-vehSel.value = choice.id; fillColors();
-vehSel.onchange = () => { choice.id = vehSel.value; choice.color = null; localStorage.setItem('vehicle', choice.id); fillColors(); vehSel.blur(); makePlayer(); startMission(mission); };
-colSel.onchange = () => { choice.color = colSel.value; colSel.blur(); makePlayer(); };
+function chooseVehicle(dir) {
+  const i = options.findIndex((v) => v.id === choice.id);
+  choice.id = options[(i + dir + options.length) % options.length].id;
+  localStorage.setItem('vehicle', choice.id);
+  makePlayer();
+  showPreview();
+  startMission(mission);
+}
+$('prev').onclick = () => chooseVehicle(-1);
+$('next').onclick = () => chooseVehicle(1);
+showPreview();
+(function spin() {
+  requestAnimationFrame(spin);
+  if (!$('pick').classList.contains('on') || !pvModel) return;
+  pvModel.group.rotation.y += 0.012;
+  pvRenderer.render(pvScene, pvCam);
+})();
 
 function pickMission(rand) {
   const cands = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length && Math.hypot(n.x, n.y) < MISSION_MAX);
@@ -140,7 +165,7 @@ function startMission(m) {
   state = 'ready';
   elapsed = 0;
   camTarget.set(m.sx, 0, -m.sy);
-  showOverlay('Reach the yellow ring', 'Drive to the ring without touching any building, tree, parked or moving car — one hit and it\'s over.\n\n↑/W gas · ↓/S brake & reverse · ←→/A D steer · Space handbrake · scroll to zoom\nCamera: drag (mouse/finger) or Q/E rotate · F/V tilt (up to top-down) · double-click resets', [['Start', begin]]);
+  showOverlay('Deliver !', '', [['Start', begin]]);
 }
 $('chase').addEventListener('change', (e) => e.target.blur());
 const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); } };
@@ -149,7 +174,9 @@ const retry = () => startMission(mission);
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  if (state === 'ready' && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
+  if (state === 'ready' && e.code === 'ArrowLeft') chooseVehicle(-1);
+  else if (state === 'ready' && e.code === 'ArrowRight') chooseVehicle(1);
+  else if (state === 'ready' && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
   else if (e.code === 'KeyR') retry();
   else if (e.code === 'KeyN') newMission();
   else if (e.code === 'Enter' && (state === 'crashed' || state === 'won')) (state === 'won' ? newMission : retry)();
