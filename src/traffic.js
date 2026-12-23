@@ -1,21 +1,28 @@
 import { rng } from './world.js';
 import { createCar, stepCar } from './sim.js';
+import { pickWeighted } from './vehicles.js';
 
-const WHEELBASE = 2.6;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ideal = (e, s) => [e.from.x + e.dx * s - e.dy * e.lane, e.from.y + e.dy * s + e.dx * e.lane];
 
 // AI cars driven by the same vehicle model as the player (tyres, weight transfer, gearbox, inertia).
 // A pure-pursuit steering controller follows the lane (left-hand traffic); a speed controller sets throttle/brake.
+export function trafficTypes(count, seed = 4242) {
+  const r = rng(seed);
+  return Array.from({ length: count }, () => { const veh = pickWeighted(r, 'wTraffic'); return { veh, color: veh.colors[Math.floor(r() * veh.colors.length)] }; });
+}
+
 export class Traffic {
-  constructor(world, count, carSet) {
+  // types: one vehicle per agent, chosen by the caller so the CarSet can be built to match
+  constructor(world, types, carSet) {
+    this.set = carSet;
     this.r = rng(555);
     this.world = world;
-    this.set = carSet;
     this.starts = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length);
     this.agents = [];
-    for (let i = 0; i < count; i++) {
-      const a = { vmax: 5 + this.r() * 5, ghost: 0, still: 0, stuck: 0, input: { throttle: 0, steer: 0, handbrake: false } };
+    for (let i = 0; i < types.length; i++) {
+      const veh = types[i].veh;
+      const a = { veh, vmax: (5 + this.r() * 5) * veh.speed, ghost: 0, still: 0, stuck: 0, input: { throttle: 0, steer: 0, handbrake: false } };
       this.place(a, null);
       this.agents.push(a);
     }
@@ -42,9 +49,9 @@ export class Traffic {
       const [x, y] = ideal(edge, s);
       const th = Math.atan2(edge.dy, edge.dx);
       if (avoid && Math.hypot(x - avoid.x, y - avoid.y) < radius) continue;
-      if (this.world.obstacles.hitsStatic(x, y, th)) continue;
+      if (this.world.obstacles.hitsStatic(x, y, th, a.veh.L, a.veh.W)) continue;
       a.edge = edge; a.s = s; a.next = this.pickNext(edge);
-      a.car = createCar(x, y, th);
+      a.car = createCar(x, y, th, a.veh);
       a.car.vx = a.vmax * 0.6;
       a.x = x; a.y = y; a.th = th;
       a.stuck = a.still = a.ghost = 0;
@@ -83,8 +90,8 @@ export class Traffic {
       const lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
       const alpha = Math.atan2(ly, Math.max(lx, 0.01));
       const dist = Math.max(Math.hypot(dx, dy), 1);
-      const delta = Math.atan2(2 * WHEELBASE * Math.sin(alpha), dist);
-      const maxSt = 0.6 / (1 + (sp / 14) ** 2);
+      const delta = Math.atan2(2 * a.veh.wb * Math.sin(alpha), dist);
+      const maxSt = a.veh.maxSteer / (1 + (sp / 14) ** 2);
 
       // target speed: cruise, slow for corners and junctions, yield to anything ahead
       const kappa = Math.abs((2 * Math.sin(alpha)) / dist);
@@ -97,7 +104,7 @@ export class Traffic {
           const ddx = ox - c.x, ddy = oy - c.y;
           const fwd = ddx * cs + ddy * sn;
           if (fwd <= 0 || fwd > 18) return;
-          if (Math.abs(-ddx * sn + ddy * cs) < 2.1) target = Math.min(target, Math.max(0, fwd - 5.5) * 1.1);
+          if (Math.abs(-ddx * sn + ddy * cs) < 1.5 + a.veh.W * 0.35) target = Math.min(target, Math.max(0, fwd - 3.5 - a.veh.L * 0.5) * 1.1);
         };
         for (let j = 0; j < ag.length; j++) if (j !== i) look(ag[j].x, ag[j].y);
         look(player.x, player.y);
@@ -112,11 +119,11 @@ export class Traffic {
       stepCar(c, inp, dt);
 
       // static obstacles stop the car where it touches (same contact rule as the player)
-      if (obs.hitsStatic(c.x, c.y, c.th)) {
+      if (obs.hitsStatic(c.x, c.y, c.th, c.L, c.W)) {
         let lo = 0, hi = 1;
         for (let k = 0; k < 8; k++) {
           const m = (lo + hi) / 2;
-          if (obs.hitsStatic(px + (c.x - px) * m, py + (c.y - py) * m, pth + (c.th - pth) * m)) hi = m; else lo = m;
+          if (obs.hitsStatic(px + (c.x - px) * m, py + (c.y - py) * m, pth + (c.th - pth) * m, c.L, c.W)) hi = m; else lo = m;
         }
         c.x = px + (c.x - px) * lo; c.y = py + (c.y - py) * lo; c.th = pth + (c.th - pth) * lo;
         c.vx *= 0.2; c.vy = c.w = 0;

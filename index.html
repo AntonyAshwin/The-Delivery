@@ -17,6 +17,9 @@
   #overlay.hidden { display: none; }
   #overlay h1 { margin: 0; font-size: 44px; text-shadow: 0 2px 8px #000; }
   #overlay p { margin: 0; white-space: pre-line; font-size: 17px; max-width: 520px; line-height: 1.45; padding: 0 16px; }
+  #pick { display: none; gap: 14px; align-items: center; }
+  #pick.on { display: flex; }
+  #pick select { font-size: 15px; padding: 5px 8px; border-radius: 6px; }
   .btns { display: flex; gap: 12px; }
   button.b { font-size: 18px; padding: 12px 22px; border: 0; border-radius: 10px; background: #ffd23c; color: #222; font-weight: 700; cursor: pointer; }
   button.b.alt { background: #fff; }
@@ -38,7 +41,7 @@
   <div class="grp"><div class="t" id="tl">◀</div><div class="t" id="tr">▶</div></div>
   <div class="grp"><div class="t" id="tb">▼</div><div class="t" id="tg">▲</div></div>
 </div>
-<div id="overlay"><h1>Loading map…</h1><p></p><div class="btns"></div></div>
+<div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><label>Vehicle <select id="veh"></select></label><label>Colour <select id="vcol"></select></label></div><div class="btns"></div></div>
 <div id="attr">Map data © OpenStreetMap contributors (ODbL)</div>
 <script type="module" src="/src/main.js"></script>
 </body>

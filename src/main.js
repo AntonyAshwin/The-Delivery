@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { buildWorld, CarSet, rng } from './world.js';
-import { Traffic } from './traffic.js';
-import { createCar, stepCar, corners, obbOverlap, CAR } from './sim.js';
+import { Traffic, trafficTypes } from './traffic.js';
+import { VEHICLES, VEHICLE_BY_ID, makeVehicleModel } from './vehicles.js';
+import { createCar, stepCar, corners, obbOverlap } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -46,35 +47,19 @@ function resize() {
 addEventListener('resize', resize);
 addEventListener('wheel', (e) => { zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); resize(); }, { passive: true });
 
-// ---------- player car model ----------
+// ---------- player car model (rebuilt when the vehicle choice changes) ----------
+const choice = { id: localStorage.getItem('vehicle') || 'hatch', color: null };
+if (!VEHICLE_BY_ID[choice.id] || VEHICLE_BY_ID[choice.id].playable === false) choice.id = 'hatch';
+const playerVeh = () => VEHICLE_BY_ID[choice.id];
+let player = null;
 function makePlayer() {
-  const g = new THREE.Group();
-  const bodyG = new THREE.BoxGeometry(CAR.L, 0.75, CAR.W).translate(0, 0.6, 0);
-  const roofG = new THREE.BoxGeometry(1.8, 0.08, CAR.W - 0.3).translate(-0.3, 1.64, 0);
-  const glassG = new THREE.BoxGeometry(2.0, 0.6, CAR.W - 0.2).translate(-0.3, 1.3, 0);
-  const red = new THREE.MeshLambertMaterial({ color: '#d12f2b' });
-  const glass = new THREE.MeshLambertMaterial({ color: '#27323c' });
-  const parts = [new THREE.Mesh(bodyG, red), new THREE.Mesh(roofG, red), new THREE.Mesh(glassG, glass)];
-  parts.forEach((m) => { m.castShadow = true; g.add(m); });
-  const wheelG = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12).rotateX(Math.PI / 2);
-  const wm = new THREE.MeshLambertMaterial({ color: '#111' });
-  const wheels = [];
-  for (const [x, z, front] of [[1.3, 0.8, 1], [1.3, -0.8, 1], [-1.3, 0.8, 0], [-1.3, -0.8, 0]]) {
-    const piv = new THREE.Group();
-    piv.position.set(x, 0.33, z);
-    piv.add(new THREE.Mesh(wheelG, wm));
-    g.add(piv);
-    if (front) wheels.push(piv);
-  }
-  const lamp = new THREE.MeshBasicMaterial({ color: '#fff7c2' });
-  for (const z of [0.6, -0.6]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.3), lamp); l.position.set(CAR.L / 2 + 0.01, 0.75, z); g.add(l); }
-  // silhouette that stays visible when a building hides the car
-  const xray = new THREE.MeshBasicMaterial({ color: '#ff6a5e', transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false });
-  for (const geo of [bodyG, roofG, glassG]) { const m = new THREE.Mesh(geo, xray); m.renderOrder = 10; g.add(m); }
-  scene.add(g);
-  return { group: g, wheels };
+  if (player) scene.remove(player.group);
+  const v = playerVeh();
+  player = makeVehicleModel(v, choice.color && v.colors.includes(choice.color) ? choice.color : v.colors[0]);
+  scene.add(player.group);
 }
-const player = makePlayer();
+
+makePlayer();
 const lean = { roll: 0, pitch: 0 };
 
 // ---------- goal marker ----------
@@ -103,6 +88,7 @@ function showOverlay(title, text, buttons) {
   overlay.classList.remove('hidden');
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = text;
+  $('pick').classList.toggle('on', title.startsWith('Reach'));
   const b = overlay.querySelector('.btns');
   b.innerHTML = '';
   for (const [label, fn, alt] of buttons) {
@@ -113,6 +99,20 @@ function showOverlay(title, text, buttons) {
     b.appendChild(el);
   }
 }
+
+const vehSel = $('veh'), colSel = $('vcol');
+VEHICLES.filter((v) => v.playable !== false).forEach((v) => vehSel.add(new Option(`${v.name} (${v.L} m)`, v.id)));
+function fillColors() {
+  colSel.innerHTML = '';
+  const v = playerVeh();
+  v.colors.filter((c, i, a) => a.indexOf(c) === i).forEach((c) => colSel.add(new Option(c, c)));
+  colSel.parentElement.style.display = v.colors.length > 1 ? '' : 'none';
+  if (!v.colors.includes(choice.color)) choice.color = v.colors[0];
+  colSel.value = choice.color;
+}
+vehSel.value = choice.id; fillColors();
+vehSel.onchange = () => { choice.id = vehSel.value; choice.color = null; localStorage.setItem('vehicle', choice.id); fillColors(); vehSel.blur(); makePlayer(); startMission(mission); };
+colSel.onchange = () => { choice.color = colSel.value; colSel.blur(); makePlayer(); };
 
 function pickMission(rand) {
   const cands = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length && Math.hypot(n.x, n.y) < MISSION_MAX);
@@ -126,7 +126,7 @@ function pickMission(rand) {
     const goal = gs[Math.floor(rand() * gs.length)];
     const sx = s.x + e.dx * 7 - e.dy * e.lane, sy = s.y + e.dy * 7 + e.dx * e.lane;
     const th = Math.atan2(e.dy, e.dx);
-    if (world.obstacles.hitsStatic(sx, sy, th)) continue;
+    if (world.obstacles.hitsStatic(sx, sy, th, playerVeh().L, playerVeh().W)) continue;
     return { sx, sy, th, gx: goal.x, gy: goal.y };
   }
   throw new Error('no mission found');
@@ -134,7 +134,7 @@ function pickMission(rand) {
 
 function startMission(m) {
   mission = m;
-  car = createCar(m.sx, m.sy, m.th);
+  car = createCar(m.sx, m.sy, m.th, playerVeh());
   traffic.clearArea(m.sx, m.sy, 45);
   goalGroup.position.set(m.gx, 0, -m.gy);
   state = 'ready';
@@ -211,14 +211,14 @@ function drawMini() {
 }
 
 function collide(x, y, th) {
-  const cs = corners(x, y, th);
+  const cs = corners(x, y, th, car.L, car.W);
   const o = world.obstacles;
   if (o.hitsBuilding(cs)) return 'building';
   if (o.hitsRect(cs)) return 'parked car';
-  if (o.hitsTree(th, x, y)) return 'tree';
+  if (o.hitsTree(th, x, y, car.L, car.W)) return 'tree';
   for (const a of traffic.agents) {
     if (Math.abs(a.x - x) > 6 || Math.abs(a.y - y) > 6) continue;
-    if (obbOverlap(cs, corners(a.x, a.y, a.th))) return 'moving car';
+    if (obbOverlap(cs, corners(a.x, a.y, a.th, a.car.L, a.car.W))) return 'moving car';
   }
   return null;
 }
@@ -308,8 +308,8 @@ function frame(now) {
   const map = await (await fetch('/map.json')).json();
   await new Promise((r) => setTimeout(r, 30));
   world = buildWorld(map, scene);
-  const trafficSet = new CarSet(scene, TRAFFIC_COUNT, ['#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c', '#f2f2f0'], rng(3));
-  traffic = new Traffic(world, TRAFFIC_COUNT, trafficSet);
+  const types = trafficTypes(TRAFFIC_COUNT);
+  traffic = new Traffic(world, types, new CarSet(scene, types));
   prerenderMap(map);
   resize();
   newMission();

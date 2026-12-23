@@ -3,7 +3,7 @@
 export const CAR = { L: 4.2, W: 1.75 };
 
 const G = 9.81;
-const P = {
+export const BASE_PHYSICS = {
   m: 1250, Iz: 1800, a: 1.2, b: 1.4, h: 0.55, // mass (kg), yaw inertia, CG->front axle, CG->rear axle, CG height (m)
   Cf: 90000, Cr: 100000,                       // cornering stiffness (N/rad)
   mu: 1.0,                                     // tyre grip
@@ -14,8 +14,8 @@ const P = {
   maxSteer: 0.6,
 };
 
-export function createCar(x, y, heading) {
-  return { x, y, th: heading, vx: 0, vy: 0, w: 0, steer: 0, speed: 0, ax: 0, ay: 0, gear: 0, shift: 0 };
+export function createCar(x, y, heading, veh) {
+  return { p: veh ? veh.phys : BASE_PHYSICS, L: veh ? veh.L : CAR.L, W: veh ? veh.W : CAR.W, x, y, th: heading, vx: 0, vy: 0, w: 0, steer: 0, speed: 0, ax: 0, ay: 0, gear: 0, shift: 0 };
 }
 
 // input: {throttle: -1..1, steer: -1..1 (left +), handbrake: bool}
@@ -29,6 +29,7 @@ export function stepCar(c, input, dt) {
 const clampv = (f, lim) => Math.max(-lim, Math.min(lim, f));
 
 function sub(c, inp, dt) {
+  const P = c.p;
   const { a, b, m, Iz } = P, L = a + b;
   const v = Math.hypot(c.vx, c.vy);
   const maxSt = P.maxSteer / (1 + (v / 14) ** 2);
@@ -63,7 +64,7 @@ function sub(c, inp, dt) {
       c.gear = g;
       const fmax = c.shift > 0 ? 0 : P.gearForce[g];
       drive = Math.min(fmax, P.power / Math.max(sp, 3)) * t;
-    } else drive = -2600 * -t;
+    } else drive = -(P.reverse || 2600) * -t;
   }
   if (c.shift > 0) c.shift -= dt;
   if (t <= 0 && c.vx < 3) c.gear = 0;
@@ -79,7 +80,7 @@ function sub(c, inp, dt) {
   const Fyf = clampv(-P.Cf * aF, limF) * fade;
   const Fyr = clampv(-P.Cr * aR, limR) * fade;
 
-  const drag = -0.9 * c.vx * Math.abs(c.vx);
+  const drag = -(P.drag || 0.9) * c.vx * Math.abs(c.vx);
   const roll = -clampv(c.vx * 4, 1) * 0.015 * m * G;
   const cd = Math.cos(d), sd = Math.sin(d);
   const ax = (FxfC * cd - Fyf * sd + Fxr + drag + roll) / m;
@@ -231,19 +232,19 @@ export class Obstacles {
     for (const i of this.rGrid.query(bb[0], bb[1], bb[2], bb[3])) if (obbOverlap(cs, this.rects[i])) return true;
     return false;
   }
-  hitsTree(th, cx, cy) {
+  hitsTree(th, cx, cy, L = CAR.L, W = CAR.W) {
     const cos = Math.cos(th), sin = Math.sin(th);
     for (const i of this.tGrid.query(cx - 4, cy - 4, cx + 4, cy + 4)) {
       const [tx, ty, r] = this.trees[i];
       const dx = tx - cx, dy = ty - cy;
       const lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
-      const qx = Math.max(-CAR.L / 2, Math.min(CAR.L / 2, lx)), qy = Math.max(-CAR.W / 2, Math.min(CAR.W / 2, ly));
+      const qx = Math.max(-L / 2, Math.min(L / 2, lx)), qy = Math.max(-W / 2, Math.min(W / 2, ly));
       if ((lx - qx) ** 2 + (ly - qy) ** 2 < r * r) return true;
     }
     return false;
   }
-  hitsStatic(x, y, th) {
-    const cs = corners(x, y, th);
-    return this.hitsBuilding(cs) || this.hitsRect(cs) || this.hitsTree(th, x, y);
+  hitsStatic(x, y, th, L = CAR.L, W = CAR.W) {
+    const cs = corners(x, y, th, L, W);
+    return this.hitsBuilding(cs) || this.hitsRect(cs) || this.hitsTree(th, x, y, L, W);
   }
 }

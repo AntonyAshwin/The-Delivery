@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { vehicleGeometry, pickWeighted } from './vehicles.js';
 import { Obstacles, Grid, corners, bbox, pointInPoly, CAR, obbOverlap } from './sim.js';
 
 export function rng(seed) {
@@ -21,28 +22,36 @@ const WALLS = ['#e8e0cf', '#d9c9a8', '#cfd8d9', '#e6c7b8', '#f0ebe0', '#c9b08a',
 const ACCENTS = ['#e0703f', '#d9604f', '#8a2f2a', '#6e9b3a', '#b8442f', '#e0703f', '#5a6a8a'];
 export const CAR_COLORS = ['#f2f2f0', '#f2f2f0', '#f2f2f0', '#c9ccd1', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c'];
 
+// Instanced vehicles of many types. list[i] = {veh, color}; setPose(i, ...) keeps the same API for every type.
 export class CarSet {
-  constructor(scene, n, colors, rand) {
-    this.n = n;
-    const body = mergeGeometries([
-      new THREE.BoxGeometry(CAR.L, 0.75, CAR.W).translate(0, 0.6, 0),
-      new THREE.BoxGeometry(1.8, 0.08, CAR.W - 0.3).translate(-0.3, 1.64, 0),
-    ]);
-    const glass = new THREE.BoxGeometry(2.0, 0.6, CAR.W - 0.2).translate(-0.3, 1.3, 0);
-    this.body = new THREE.InstancedMesh(body, new THREE.MeshLambertMaterial(), n);
-    this.glass = new THREE.InstancedMesh(glass, new THREE.MeshLambertMaterial({ color: '#27323c' }), n);
-    this.body.castShadow = this.glass.castShadow = true;
-    this.body.frustumCulled = this.glass.frustumCulled = false;
-    for (let i = 0; i < n; i++) this.body.setColorAt(i, tc(pick(rand, colors)));
+  constructor(scene, list) {
+    this.n = list.length;
+    this.groups = new Map();
+    this.slot = new Array(list.length);
+    list.forEach((it, i) => {
+      let g = this.groups.get(it.veh.id);
+      if (!g) this.groups.set(it.veh.id, (g = { veh: it.veh, items: [] }));
+      this.slot[i] = [g, g.items.length];
+      g.items.push(it.color);
+    });
     this.m = new THREE.Matrix4();
-    scene.add(this.body, this.glass);
+    for (const g of this.groups.values()) {
+      const geo = vehicleGeometry(g.veh), n = g.items.length;
+      g.paint = new THREE.InstancedMesh(geo.paint, new THREE.MeshLambertMaterial(), n);
+      g.dark = new THREE.InstancedMesh(geo.dark, new THREE.MeshLambertMaterial({ vertexColors: true }), n);
+      g.items.forEach((c, k) => g.paint.setColorAt(k, tc(c)));
+      for (const m of [g.paint, g.dark]) { m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+    }
   }
   setPose(i, x, y, th) {
     this.m.makeRotationY(th).setPosition(x, 0, -y);
-    this.body.setMatrixAt(i, this.m);
-    this.glass.setMatrixAt(i, this.m);
+    const [g, k] = this.slot[i];
+    g.paint.setMatrixAt(k, this.m);
+    g.dark.setMatrixAt(k, this.m);
   }
-  commit() { this.body.instanceMatrix.needsUpdate = this.glass.instanceMatrix.needsUpdate = true; if (this.body.instanceColor) this.body.instanceColor.needsUpdate = true; }
+  commit() {
+    for (const g of this.groups.values()) g.paint.instanceMatrix.needsUpdate = g.dark.instanceMatrix.needsUpdate = true;
+  }
 }
 
 function flatPoly(pts, y, color, scene) {
@@ -317,16 +326,17 @@ export function buildWorld(map, scene) {
           const cx = p[0] + ux * s + -uy * off * side, cy = p[1] + uy * s + ux * off * side;
           // side=+1 is the left of travel, where cars face along travel (left-hand traffic)
           const th = Math.atan2(uy, ux) + (side > 0 ? 0 : Math.PI) + (rr() - 0.5) * 0.06;
-          const cs = corners(cx, cy, th, CAR.L + 0.3, CAR.W + 0.2);
+          const v = pickWeighted(rr, 'wParked');
+          const cs = corners(cx, cy, th, v.L + 0.3, v.W + 0.2);
           if (obstacles.hitsBuilding(cs) || obstacles.hitsRect(cs)) continue;
-          obstacles.addRect(corners(cx, cy, th));
-          parked.push([cx, cy, th]);
+          obstacles.addRect(corners(cx, cy, th, v.L, v.W));
+          parked.push([cx, cy, th, v, v.colors[Math.floor(rr() * v.colors.length)]]);
         }
       }
     }
   }
   world.parkedCount = parked.length;
-  world.parkedSet = new CarSet(scene, Math.max(1, parked.length), CAR_COLORS, rr);
+  world.parkedSet = new CarSet(scene, parked.map((p) => ({ veh: p[3], color: p[4] })));
   parked.forEach(([x, y, th], i) => world.parkedSet.setPose(i, x, y, th));
   world.parkedSet.commit();
 
