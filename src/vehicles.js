@@ -111,15 +111,38 @@ function autoShape(o) {
   return t;
 }
 
+// box between two points (limbs, forks)
+function limb(p, q, th, c) {
+  const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), d = b.clone().sub(a);
+  const g = new THREE.BoxGeometry(d.length(), th, th);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize()));
+  g.translate(...a.add(b).multiplyScalar(0.5).toArray());
+  return tint(g, c);
+}
+
 function bikeShape(o) {
   const { wb } = o, t = new Parts();
-  t.pb(1.1, 0.3, 0.22, 0, 0.55, 0).pb(0.5, 0.22, 0.28, 0.35, 0.85, 0); // frame, tank
-  t.db(0.55, 0.12, 0.26, -0.3, 0.88, 0, col('#1c1c1e')); // seat
-  t.db(0.06, 0.55, 0.06, 0.72, 0.62, 0).db(0.08, 0.06, 0.55, 0.7, 0.98, 0); // fork + handlebar
-  t.db(0.05, 0.14, 0.14, 0.88, 0.85, 0, HEAD).db(0.05, 0.1, 0.16, -0.95, 0.78, 0, TAIL);
-  // rider
-  t.db(0.3, 0.55, 0.42, -0.25, 1.17, 0, col('#3b4a63'));
-  t.d(tint(new THREE.IcosahedronGeometry(0.17, 1).translate(-0.15, 1.58, 0), col('#d9d4c8')));
+  const metal = col('#1c1c1e'), shirt = col('#3b6fa0'), pants = col('#2f3340'), skin = col('#b9825a'), helmet = col('#d9d4c8');
+  t.db(0.6, 0.28, 0.24, -0.05, 0.45, 0, metal); // engine
+  t.pb(0.55, 0.2, 0.26, 0.28, 0.82, 0); // tank
+  t.pb(0.7, 0.14, 0.22, -0.55, 0.66, 0); // tail section, reaches the tail light
+  t.db(0.7, 0.1, 0.27, -0.2, 0.78, 0, col('#26262a')); // seat
+  t.db(0.75, 0.05, 0.16, -0.3, 0.36, 0.0, metal); // swingarm
+  t.db(0.6, 0.07, 0.07, -0.5, 0.33, 0.17, metal); // exhaust
+  t.db(0.05, 0.12, 0.18, -0.91, 0.66, 0, TAIL); // tail light, on the tail section
+  for (const z of [0.09, -0.09]) t.d(limb([0.6, 1.0, z], [wb / 2, 0.3, z], 0.05, metal)); // fork legs
+  t.pb(0.4, 0.05, 0.14, wb / 2, 0.6, 0); // front mudguard
+  t.db(0.08, 0.06, 0.62, 0.58, 1.04, 0, metal); // handlebar
+  t.db(0.12, 0.17, 0.2, 0.7, 0.98, 0, HEAD); // headlight
+  // rider: torso leaning forward, arms to the grips, thighs and shins to the footrests
+  t.d(tint(new THREE.BoxGeometry(0.28, 0.58, 0.36).rotateZ(-0.35).translate(-0.12, 1.2, 0), shirt));
+  t.d(tint(new THREE.IcosahedronGeometry(0.17, 1).translate(0.06, 1.62, 0), helmet));
+  for (const s of [1, -1]) {
+    t.d(limb([-0.02, 1.4, s * 0.19], [0.58, 1.05, s * 0.29], 0.1, shirt)); // arm to the handlebar
+    t.d(tint(new THREE.IcosahedronGeometry(0.06, 0).translate(0.58, 1.05, s * 0.29), skin)); // hand
+    t.d(limb([-0.25, 0.88, s * 0.14], [0.22, 0.78, s * 0.2], 0.14, pants)); // thigh
+    t.d(limb([0.22, 0.78, s * 0.2], [0.05, 0.36, s * 0.2], 0.11, pants)); // shin
+  }
   t.wheel(wb / 2, 0, 0.3, 0.12, true).wheel(-wb / 2, 0, 0.3, 0.12);
   return t;
 }
@@ -138,7 +161,7 @@ export const VEHICLES = [
   mk('van', 'Maruti Eeco', { L: 3.7, W: 1.5, H: 1.8, mass: 900, power: 40, wb: 2.35, maxSteer: 0.6, speed: 0.9, wTraffic: 0.04, wParked: 0.05, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#2f4e86'], shape: () => vanShape({ L: 3.7, W: 1.5, H: 1.8, belt: 0.9, cab: [-1.85, -1.8, 1.15, 1.6], wb: 2.35, r: 0.28 }) }),
   mk('tempo', 'Force Traveller', { L: 5.5, W: 1.95, H: 2.35, mass: 2800, power: 100, wb: 3.4, maxSteer: 0.48, speed: 0.95, wTraffic: 0.02, wParked: 0.01, colors: ['#f2f2f0', '#f2f2f0', '#c9ccd1', '#e8e0cc'], shape: () => vanShape({ L: 5.5, W: 1.95, H: 2.35, belt: 1.0, cab: [-2.75, -2.7, 1.65, 2.25], wb: 3.4, r: 0.36 }) }),
   mk('bus', 'BMTC Bus', { L: 11.5, W: 2.5, H: 3.2, mass: 11000, power: 150, wb: 5.9, maxSteer: 0.42, speed: 0.85, wTraffic: 0.015, wParked: 0.003, playable: false, colors: ['#2f5fa8', '#2f5fa8', '#e9e9e4'], shape: () => busShape({ L: 11.5, W: 2.5, H: 3.2, wb: 5.9 }) }),
-  mk('truck', 'Tata Ace', { L: 4.1, W: 1.55, H: 1.85, mass: 1300, power: 50, wb: 2.4, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 4.1, W: 1.55, wb: 2.4 }) }),
+  mk('truck', 'Mahindra Bolero Pickup', { L: 5.0, W: 1.7, H: 1.9, mass: 1900, power: 62, wb: 3.0, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 5.0, W: 1.7, H: 1.9, wb: 3.0 }) }),
   mk('auto', 'Auto Rickshaw', { L: 2.6, W: 1.35, H: 1.8, mass: 450, power: 9, wb: 2.0, maxSteer: 0.75, tune: { power: 16000, gearForce: [2300, 1900, 1500, 1200, 1000], vmax: 14, Iz: 380 }, speed: 0.8, wTraffic: 0.09, wParked: 0, colors: ['#e9b42c', '#e9b42c', '#3f8f4a', '#c9a227'], shape: () => autoShape({ L: 2.6, W: 1.35, wb: 2.0 }) }),
   mk('bike', 'Motorcycle', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
   mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#e9b42c'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
