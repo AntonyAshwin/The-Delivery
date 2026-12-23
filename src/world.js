@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { vehicleGeometry, pickWeighted, VEHICLE_BY_ID } from './vehicles.js';
+import { col as tc, pick } from './assets/geo.js';
+import { ROOFS, WALLS, TREE_GREENS, BUSH_GREENS } from './assets/palettes.js';
+import { treeGeometry, bushGeometry, TRUNK_COLOR } from './assets/tree.js';
+import { poleGeometry, POLE_COLORS } from './assets/pole.js';
+import { buildingDetails } from './assets/building.js';
 import { Obstacles, Grid, corners, bbox, pointInPoly, CAR, obbOverlap } from './sim.js';
 
 export function rng(seed) {
@@ -13,14 +18,6 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const pick = (r, a) => a[Math.floor(r() * a.length)];
-const tc = (hex) => new THREE.Color(hex);
-
-// Palettes approximating what Bengaluru neighbourhoods look like from above (grey/terracotta/pastel)
-const ROOFS = ['#9a9a95', '#8a8a86', '#a8a49b', '#b5573b', '#a65c42', '#d6d1c4', '#7e8a92', '#5f86ad', '#a2674a', '#c9c3b2', '#6f8f6a'];
-const WALLS = ['#e8e0cf', '#d9c9a8', '#cfd8d9', '#e6c7b8', '#f0ebe0', '#c9b08a', '#b9c7b0', '#d8d0c8', '#e2d2a0', '#f3efe6', '#f3efe6', '#f2e3a6', '#efc9c4', '#c9dfc2', '#bcd3e6', '#e8c9a0', '#f0dfa8'];
-const ACCENTS = ['#e0703f', '#d9604f', '#8a2f2a', '#6e9b3a', '#b8442f', '#e0703f', '#5a6a8a'];
-export const CAR_COLORS = ['#f2f2f0', '#f2f2f0', '#f2f2f0', '#c9ccd1', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c'];
 
 // Instanced vehicles of many types. list[i] = {veh, color}; setPose(i, ...) keeps the same API for every type.
 export class CarSet {
@@ -62,142 +59,6 @@ function flatPoly(pts, y, color, scene) {
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
   m.receiveShadow = true;
   scene.add(m);
-}
-
-const GLASS = ['#3d5163', '#34495a', '#4a6275', '#2f4050'];
-const TANKS = ['#1c1c1e', '#1c1c1e', '#e8e0cc', '#e8e0cc', '#2a62b0', '#2a62b0', '#e3b92a', '#e3b92a'];
-
-function colored(g, c) {
-  g = g.index ? g.toNonIndexed() : g;
-  g.deleteAttribute('uv');
-  const n = g.attributes.position.count, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
-}
-// box centred at map (x,y) with base at height y0, rotated to heading th (map angle)
-function boxAt(x, y, y0, sx, sy, sz, th, c, tiltZ = 0) {
-  const g = new THREE.BoxGeometry(sx, sy, sz).translate(0, sy / 2, 0);
-  if (tiltZ) g.rotateZ(tiltZ);
-  g.rotateY(th).translate(x, y0, -y);
-  return colored(g, c);
-}
-
-// windows, floor ledges, balconies, parapet, water tank, stair room, solar panels
-function buildingDetails(pts0, h, wall, roof, r, onMain = () => false) {
-  const out = [];
-  let area = 0;
-  for (let i = 0; i < pts0.length; i++) { const a = pts0[i], b = pts0[(i + 1) % pts0.length]; area += a[0] * b[1] - b[0] * a[1]; }
-  area /= 2;
-  const pts = area < 0 ? pts0.slice().reverse() : pts0;
-  // every building gets its own storey height; many have a taller ground floor (shop level)
-  const H = h - 0.3, floors = Math.max(1, Math.round(H / (2.7 + r() * 1.1)));
-  const gnd = floors > 1 ? Math.min(H / floors * (r() < 0.5 ? 1 : 1.15 + r() * 0.35), H - 2.7 * (floors - 1)) : H;
-  const fh = floors > 1 ? (H - gnd) / (floors - 1) : H;
-  const lv = (f) => (f === 0 ? 0 : gnd + (f - 1) * fh); // bottom elevation of floor f
-  const hasLedges = r() < 0.4; // floor-line ledges only on some buildings, so not every wall shows the same stripes
-  const glass = tc(pick(r, GLASS)), frame = tc('#f1eee6'), ledge = tc(pick(r, ACCENTS)), railing = tc('#9db8c0');
-  const par = [], pos = [], nor = [], col = [];
-  const quad = (a, b, c, d, nx, nz, color) => {
-    for (const p of [a, b, c, a, c, d]) { pos.push(p[0], p[1], p[2]); nor.push(nx, 0, nz); col.push(color.r, color.g, color.b); }
-  };
-  const OFF = 0.04;
-  let winBudget = 160;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i], q = pts[(i + 1) % pts.length];
-    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
-    if (len < 0.5) continue;
-    const ux = dx / len, uy = dy / len, nx = uy, ny = -ux;
-    const th = Math.atan2(dy, dx);
-    // parapet
-    if (len > 1) par.push(boxAt((p[0] + q[0]) / 2 + nx * -0.12, (p[1] + q[1]) / 2 + ny * -0.12, h, len, 0.85, 0.2, th, wall));
-    if (len < 2.6) continue;
-    const mid = (p[0] + q[0]) / 2, mid2 = (p[1] + q[1]) / 2;
-    // floor ledge
-    if (hasLedges) for (let f = 1; f < floors; f++) par.push(boxAt(mid + nx * 0.06, mid2 + ny * 0.06, lv(f) + 0.15, len, 0.16, 0.12, th, ledge));
-    const com = onMain(mid, mid2); // wall faces a main road: shopfronts, no compound wall or pots
-    if (com) {
-      const shop = tc(pick(r, ['#7d8489', '#8f969a', '#6f7a80', '#a9a39a']));
-      const sign = tc(pick(r, ['#c8342b', '#1f5fa8', '#f0b429', '#2e8b57', '#f4f1ea', '#8a3fa0', '#e8742c']));
-      const sh = Math.min(gnd, 3.2);
-      const e0 = 0.35, e1 = len - 0.35;
-      if (e1 - e0 > 1.5) {
-        const n = Math.max(1, Math.floor((e1 - e0) / 3.2)), sw = (e1 - e0) / n;
-        for (let k = 0; k < n; k++) {
-          const a = e0 + sw * k + 0.12, b = e0 + sw * (k + 1) - 0.12, cm = (a + b) / 2;
-          const bx = p[0] + ux * cm, by = p[1] + uy * cm;
-          const P = (along, yy, off) => [bx + ux * along + nx * off, yy, -(by + uy * along + ny * off)];
-          const hw2 = (b - a) / 2, open = r() < 0.5;
-          quad(P(-hw2, 0.05, OFF + 0.03), P(hw2, 0.05, OFF + 0.03), P(hw2, sh - 0.75, OFF + 0.03), P(-hw2, sh - 0.75, OFF + 0.03), nx, -ny, open ? glass : shop);
-          par.push(boxAt(bx + nx * 0.12, by + ny * 0.12, sh - 0.7, b - a, 0.6, 0.12, th, sign));
-        }
-      }
-    }
-    // compound wall with a gate and potted plants along the ground floor
-    if (!com && len > 4.5 && r() < 0.45) {
-      const gw = 2.2, gs = len * (0.25 + r() * 0.5), wc = tc(pick(r, WALLS)).multiplyScalar(0.9);
-      const seg = (a, b, hgt, colr, th2 = th, thick = 0.15, base = 0) => {
-        const l2 = b - a; if (l2 < 0.2) return;
-        const cm = (a + b) / 2;
-        par.push(boxAt(p[0] + ux * cm + nx * 0.3, p[1] + uy * cm + ny * 0.3, base, l2, hgt, thick, th2, colr));
-      };
-      seg(0.3, Math.max(0.3, gs - gw / 2), 1.2, wc);
-      seg(gs + gw / 2, len - 0.3, 1.2, wc);
-      seg(gs - gw / 2, gs + gw / 2, 1.4, tc('#4b5157'), th, 0.06);
-      seg(gs - gw / 2 - 0.12, gs - gw / 2, 1.5, wc, th, 0.3);
-      seg(gs + gw / 2, gs + gw / 2 + 0.12, 1.5, wc, th, 0.3);
-    }
-    if (!com) for (let k = 0; k < 2; k++) if (r() < 0.5) {
-      const s2 = r() * len, px = p[0] + ux * s2 + nx * 0.55, py = p[1] + uy * s2 + ny * 0.55;
-      par.push(colored(new THREE.CylinderGeometry(0.2, 0.15, 0.35, 7).translate(px, 0.18, -py), tc('#a5593a')));
-      par.push(colored(new THREE.IcosahedronGeometry(0.28, 0).translate(px, 0.55, -py), tc(pick(r, ['#3f7a2f', '#4d8a36', '#2f6a2a']))));
-    }
-    const nWin = Math.max(1, Math.floor((len - 0.8) / 3));
-    const step = len / nWin;
-    for (let f = com ? 1 : 0; f < floors && winBudget > 0; f++) {
-      for (let k = 0; k < nWin; k++) {
-        const s = step * (k + 0.5), w = Math.min(1.3, step * 0.5), y0 = lv(f) + 0.3 + 0.9, y1 = y0 + 1.25;
-        // ground floor: leave a shutter/door every so often
-        const isDoor = f === 0 && k === 0 && r() < 0.5;
-        const bx = p[0] + ux * s, by = p[1] + uy * s;
-        const P = (along, yy, off) => [bx + ux * along + nx * off, yy, -(by + uy * along + ny * off)];
-        const dark = isDoor ? tc(r() < 0.6 ? '#8e9498' : '#5a4a3a') : glass;
-        const lo = isDoor ? y0 - 0.9 : y0;
-        quad(P(-w / 2 - 0.08, lo - 0.08, OFF), P(w / 2 + 0.08, lo - 0.08, OFF), P(w / 2 + 0.08, y1 + 0.08, OFF), P(-w / 2 - 0.08, y1 + 0.08, OFF), nx, -ny, frame);
-        quad(P(-w / 2, lo, OFF + 0.02), P(w / 2, lo, OFF + 0.02), P(w / 2, y1, OFF + 0.02), P(-w / 2, y1, OFF + 0.02), nx, -ny, dark);
-        winBudget--;
-        if (f > 0 && r() < 0.35) par.push(boxAt(bx + nx * 0.45, by + ny * 0.45, lv(f) + 0.15, w + 0.9, 0.14, 0.9, th, ledge), boxAt(bx + nx * 0.88, by + ny * 0.88, lv(f) + 0.3, w + 0.9, 0.9, 0.06, th, railing));
-      }
-    }
-  }
-  if (pos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    out.push(g);
-  }
-  out.push(...par);
-  // rooftop clutter, only on buildings big enough
-  if (Math.abs(area) > 35) {
-    let cx = 0, cy = 0;
-    for (const p of pts) { cx += p[0]; cy += p[1]; }
-    cx /= pts.length; cy /= pts.length;
-    if (pointInPoly(cx, cy, pts)) {
-      const th = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
-      const ox = Math.cos(th), oy = Math.sin(th);
-      if (r() < 0.75) { // Sintex tank on a stand
-        const tx = cx + ox * 1.2, ty = cy + oy * 1.2;
-        out.push(boxAt(tx, ty, h, 1.4, 0.5, 1.4, th, tc('#8a8a86')));
-        const tk = tc(pick(r, TANKS));
-        for (let j = 0; j < 4; j++) out.push(colored(new THREE.CylinderGeometry(0.66 + (j % 2) * 0.05, 0.7 - (j % 2) * 0.03, 0.3, 12).translate(tx, h + 0.65 + j * 0.28, -ty), tk));
-        out.push(colored(new THREE.CylinderGeometry(0.2, 0.62, 0.2, 12).translate(tx, h + 1.9, -ty), tk));
-      }
-      if (Math.abs(area) > 60 && r() < 0.6) out.push(boxAt(cx - ox * 1.5, cy - oy * 1.5, h, 2.4, 2.3, 2.4, th, wall.clone().multiplyScalar(0.95))); // stair head room
-      if (Math.abs(area) > 80 && r() < 0.35) out.push(boxAt(cx + oy * 2.5, cy - ox * 2.5, h + 0.2, 2.2, 0.08, 1.2, th, tc('#26364d'), 0.5)); // solar panel
-    }
-  }
-  return out;
 }
 
 export function buildWorld(map, scene) {
@@ -421,26 +282,24 @@ export function buildWorld(map, scene) {
       if (gz.kind === 'scrub' && tr() < 0.7) bushPts.push([x, y]); else treePts.push([x, y, 0]);
     }
   }
-  const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
-  const crownG = new THREE.IcosahedronGeometry(1, 1).translate(0, 0, 0);
-  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshLambertMaterial({ color: '#5b4330' }), treePts.length);
+  const { trunk: trunkG, crown: crownG } = treeGeometry();
+  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshLambertMaterial({ color: TRUNK_COLOR }), treePts.length);
   const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshLambertMaterial({ flatShading: true }), treePts.length);
-  const GREENS = ['#3f7a2f', '#4d8a36', '#2f6a2a', '#5f9a3c', '#386f32', '#6f9d3a'];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3();
   treePts.forEach(([x, y], i) => {
     const h = 5.5 + tr() * 3.5, cr = 2 + tr() * 1.4;
     M.compose(Pv.set(x, 0, -y), Q, S.set(1, h * 0.55, 1)); trunks.setMatrixAt(i, M);
     M.compose(Pv.set(x, h - cr * 0.5, -y), Q, S.set(cr, cr * 0.85, cr)); crowns.setMatrixAt(i, M);
-    crowns.setColorAt(i, tc(pick(tr, GREENS)));
+    crowns.setColorAt(i, tc(pick(tr, TREE_GREENS)));
     obstacles.addTree(x, y, 0.35);
   });
   trunks.castShadow = crowns.castShadow = true;
   scene.add(trunks, crowns);
-  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), bushPts.length);
+  const bushes = new THREE.InstancedMesh(bushGeometry(), new THREE.MeshLambertMaterial({ flatShading: true }), bushPts.length);
   bushPts.forEach(([x, y], i) => {
     const s = 0.6 + tr() * 0.6;
     M.compose(Pv.set(x, s * 0.55, -y), Q, S.set(s * 1.2, s * 0.8, s * 1.2)); bushes.setMatrixAt(i, M);
-    bushes.setColorAt(i, tc(pick(tr, ['#34692c', '#46803a', '#5a8f3a', '#2d5c2a', '#7a9c3d'])));
+    bushes.setColorAt(i, tc(pick(tr, BUSH_GREENS)));
   });
   bushes.castShadow = true;
   scene.add(bushes);
@@ -532,9 +391,9 @@ export function buildWorld(map, scene) {
   world.noPoleRoads = noPole;
   world.poles = poles; world.wires = wires; world.crossWires = cross;
   if (poles.length) {
-    const pg = new THREE.CylinderGeometry(0.1, 0.14, 8, 6).translate(0, 4, 0);
-    const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: '#7d7a72' }), poles.length);
-    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.12, 1.8).translate(0, 7.4, 0), new THREE.MeshLambertMaterial({ color: '#5a5750' }), poles.length);
+    const { post: pg, arm: armG } = poleGeometry();
+    const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: POLE_COLORS.post }), poles.length);
+    const arm = new THREE.InstancedMesh(armG, new THREE.MeshLambertMaterial({ color: POLE_COLORS.arm }), poles.length);
     poles.forEach(([x, y], i) => { const m = new THREE.Matrix4().makeTranslation(x, 0, -y); pm.setMatrixAt(i, m); arm.setMatrixAt(i, m); });
     pm.castShadow = true;
     scene.add(pm, arm);

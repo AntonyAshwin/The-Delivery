@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import { rng } from './world.js';
+import { pedestrianGeometry } from './assets/pedestrian.js';
+import { SHIRTS, PANTS, HAIR, SKIN } from './assets/palettes.js';
 
-const SHIRTS = ['#c0392b', '#2f6fa8', '#e8e0cf', '#3f8f4a', '#e3b92a', '#7a4a9a', '#d9604f', '#1d1f22', '#e8801f', '#5a6a8a', '#f2c6c0', '#8a2f2a'];
-const PANTS = ['#2f3340', '#1d1f22', '#4a4338', '#3b4a63', '#6b6f76', '#e8e0cf'];
-const HAIR = ['#1a1412', '#2a1d16', '#3a2a20', '#111111', '#6b6b6b'];
 export const EXTRA_MAX = 250;
-const SKIN = ['#8d5a3c', '#a8714c', '#6f452c', '#c08a60', '#b9825a'];
 const NARROW = 9; // most lanes here are ~8 m: narrow, no pavement // roads narrower than this have no real pavement: people walk on the street itself
 const FOOT = 0.5; // footprint (m) used against buildings, parked vehicles, trees and poles
 const SIM_RADIUS = 140; // pedestrians farther than this from the player are frozen (off screen anyway)
@@ -29,13 +27,7 @@ export class Pedestrians {
     // extras: drivers who stepped out of their cars (owned by Traffic), drawn with the same meshes
     this.extras = extras;
     const cap = count + EXTRA_MAX;
-    const torso = new THREE.BoxGeometry(0.2, 0.56, 0.34).translate(0, 1.1, 0);
-    const head = new THREE.SphereGeometry(0.11, 8, 6).translate(0, 1.5, 0);
-    const hair = new THREE.SphereGeometry(0.115, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(-0.01, 1.51, 0);
-    const leg = new THREE.BoxGeometry(0.14, 0.82, 0.14).translate(0, -0.41, 0); // pivot at the hip
-    const shoe = new THREE.BoxGeometry(0.26, 0.08, 0.15).translate(0.05, -0.78, 0);
-    const arm = new THREE.BoxGeometry(0.09, 0.3, 0.09).translate(0, -0.15, 0); // pivot at the shoulder
-    const hand = new THREE.BoxGeometry(0.08, 0.3, 0.08).translate(0, -0.45, 0);
+    const { torso, head, hair, leg, shoe, arm, hand } = pedestrianGeometry();
     const mat = () => new THREE.MeshLambertMaterial();
     this.parts = {
       torso: new THREE.InstancedMesh(torso, mat(), cap),

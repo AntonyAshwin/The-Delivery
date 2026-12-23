@@ -39,6 +39,22 @@ Buildings, roads, trees, parked vehicles, poles and overhead wires are all gener
 
 W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **Space** on the result screen starts a new random route · **View** selector (or **C**) switches between the isometric camera, a chase camera and a third-person view behind the car.
 
+## Assets
+
+Every model is built from code in its own file under `src/assets/`:
+
+| File | Contents |
+|---|---|
+| `geo.js` | Shared helpers: `box`, `prism`, `limb`, `Parts`, colours |
+| `palettes.js` | All colour palettes (walls, roofs, trees, shirts, hair, ...) |
+| `vehicles/*.js` | `car`, `van`, `bus`, `truck`, `auto`, `bike` shapes |
+| `pedestrian.js` | Pedestrian body parts |
+| `tree.js`, `pole.js` | Tree, bush and electricity pole |
+| `building.js` | Facades: windows, balconies, shopfronts, rooftop clutter |
+
+The vehicle catalogue (sizes, mass, power, which shape each uses) is in `src/vehicles.js`.
+Run `npm run dev` and open `/preview.html` to look at any asset on its own (drag to orbit).
+
 ## Data
 
 Map data © OpenStreetMap contributors (ODbL).
