@@ -1,8 +1,10 @@
 import { rng } from './world.js';
-import { createCar, stepCar } from './sim.js';
+import { createCar, stepCar, corners, obbOverlap } from './sim.js';
+import { EXTRA_MAX } from './pedestrians.js';
 import { pickWeighted } from './vehicles.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const CELL = 12;
 const ideal = (e, s) => [e.from.x + e.dx * s - e.dy * e.lane, e.from.y + e.dy * s + e.dx * e.lane];
 
 // AI cars driven by the same vehicle model as the player (tyres, weight transfer, gearbox, inertia).
@@ -20,9 +22,11 @@ export class Traffic {
     this.world = world;
     this.starts = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length);
     this.agents = [];
+    this.drivers = []; // drivers who left their cars to argue; rendered by Pedestrians
+    this.grid = new Map();
     for (let i = 0; i < types.length; i++) {
       const veh = types[i].veh;
-      const a = { veh, vmax: (5 + this.r() * 5) * veh.speed, ghost: 0, still: 0, stuck: 0, input: { throttle: 0, steer: 0, handbrake: false } };
+      const a = { veh, vmax: (5 + this.r() * 5) * veh.speed, still: 0, stuck: 0, hot: this.r() < 0.6, cool: 0, blocker: -1, driver: null, input: { throttle: 0, steer: 0, handbrake: false } };
       this.place(a, null);
       this.agents.push(a);
     }
@@ -56,7 +60,8 @@ export class Traffic {
       a.car = createCar(x, y, th, a.veh);
       a.car.vx = a.vmax * 0.6;
       a.x = x; a.y = y; a.th = th;
-      a.stuck = a.still = a.ghost = 0;
+      a.stuck = a.still = 0;
+      this.dismiss(a);
       return;
     }
   }
@@ -66,8 +71,95 @@ export class Traffic {
     for (const a of this.agents) if (Math.hypot(a.x - px, a.y - py) < radius) this.place(a, { x: px, y: py }, radius);
   }
 
+  dismiss(a) {
+    if (!a.driver) return;
+    const k = this.drivers.indexOf(a.driver);
+    if (k >= 0) this.drivers.splice(k, 1);
+    a.driver = null;
+  }
+
+  rebuildGrid() {
+    const g = this.grid;
+    g.clear();
+    this.agents.forEach((a, i) => {
+      const k = Math.floor(a.x / CELL) * 100003 + Math.floor(a.y / CELL);
+      const l = g.get(k);
+      if (l) l.push(i); else g.set(k, [i]);
+    });
+  }
+
+  // indices of agents in the 3x3 cells around a point
+  near(x, y, out = []) {
+    out.length = 0;
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const l = this.grid.get((cx + i) * 100003 + cy + j);
+      if (l) for (const k of l) out.push(k);
+    }
+    return out;
+  }
+
+  // does a standing person at (x, y) overlap any car other than `skip`?
+  inCar(x, y, skip) {
+    for (const k of this.near(x, y, [])) {
+      const a = this.agents[k];
+      if (a === skip) continue;
+      const c = a.car, cs = Math.cos(c.th), sn = Math.sin(c.th), dx = x - c.x, dy = y - c.y;
+      if (Math.abs(dx * cs + dy * sn) < c.L / 2 + 0.3 && Math.abs(-dx * sn + dy * cs) < c.W / 2 + 0.3) return true;
+    }
+    return false;
+  }
+
+  startArgument(a, j) {
+    const c = a.car, cs = Math.cos(c.th), sn = Math.sin(c.th), o = c.W / 2 + 0.45;
+    const x = c.x + 0.2 * cs + o * sn, y = c.y + 0.2 * sn - o * cs; // driver's door (right-hand drive)
+    if (this.world.obstacles.hitsStatic(x, y, 0, 0.5, 0.5) || this.inCar(x, y, a)) return;
+    a.driver = { x, y, th: c.th, vx: 0, vy: 0, phase: this.r() * 6, wave: false, with: j, t: 0, back: false };
+    this.drivers.push(a.driver);
+  }
+
+  // walk the driver towards the other car (or back to the door), shouting once there
+  updateDriver(a, dt) {
+    const d = a.driver, c = a.car, b = this.agents[d.with];
+    d.t += dt;
+    const bc = b.car;
+    if (!d.back && (d.t > 30 || bc.vx > 1.5 || Math.hypot(bc.x - c.x, bc.y - c.y) > (bc.L + c.L) / 2 + 9)) d.back = true;
+    let tx, ty;
+    if (d.back) {
+      const cs = Math.cos(c.th), sn = Math.sin(c.th), o = c.W / 2 + 0.45;
+      tx = c.x + 0.2 * cs + o * sn; ty = c.y + 0.2 * sn - o * cs;
+    } else {
+      let ux = c.x - bc.x, uy = c.y - bc.y;
+      const ul = Math.hypot(ux, uy) || 1;
+      ux /= ul; uy /= ul;
+      const rs = Math.cos(c.th), rc = Math.sin(c.th); // our right-hand side is (sin, -cos)
+      tx = bc.x + ux * (bc.L / 2 + 0.9) + rc * 0.8; ty = bc.y + uy * (bc.L / 2 + 0.9) - rs * 0.8;
+    }
+    const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy);
+    d.wave = false; d.vx = d.vy = 0;
+    if (dist > 0.6) {
+      const st = Math.min(dist, 1.5 * dt);
+      const nx = d.x + (dx / dist) * st, ny = d.y + (dy / dist) * st;
+      if (this.free(nx, ny, a)) { d.vx = dx / dist * 1.5; d.vy = dy / dist * 1.5; d.x = nx; d.y = ny; }
+      else if (this.free(nx, d.y, a)) { d.x = nx; d.vx = 1; }
+      else if (this.free(d.x, ny, a)) { d.y = ny; d.vy = 1; }
+      d.th = Math.atan2(dy, dx);
+      d.phase += 1.5 * dt * 4.2;
+    } else if (d.back) {
+      a.cool = 25;
+      this.dismiss(a);
+    } else {
+      d.th = Math.atan2(bc.y - d.y, bc.x - d.x);
+      d.wave = true;
+    }
+  }
+
+  free(x, y, own) { return !this.world.obstacles.hitsStatic(x, y, 0, 0.5, 0.5) && !this.inCar(x, y, own); }
+
   update(dt, player) {
     const ag = this.agents, obs = this.world.obstacles;
+    this.rebuildGrid();
+    const nb = [];
     for (let i = 0; i < ag.length; i++) {
       const a = ag[i], c = a.car;
 
@@ -100,23 +192,35 @@ export class Traffic {
       let target = Math.min(a.vmax, Math.max(3, Math.sqrt(3 / Math.max(kappa, 1e-3))));
       if (remain < 14 && a.next && Math.abs(a.next.dx * e.dy - a.next.dy * e.dx) > 0.35) target = Math.min(target, 3.2);
       else if (remain < 10) target = Math.min(target, 4.5);
-      if (a.ghost > 0) a.ghost -= dt;
-      else {
-        const look = (ox, oy) => {
+      a.blocker = -1;
+      if (a.cool > 0) a.cool -= dt;
+      {
+        let bestF = 99;
+        const look = (ox, oy, j) => {
           const ddx = ox - c.x, ddy = oy - c.y;
           const fwd = ddx * cs + ddy * sn;
           if (fwd <= 0 || fwd > 18) return;
-          if (Math.abs(-ddx * sn + ddy * cs) < 1.5 + a.veh.W * 0.35) target = Math.min(target, Math.max(0, fwd - 3.5 - a.veh.L * 0.5) * 1.1);
+          if (Math.abs(-ddx * sn + ddy * cs) < 1.5 + a.veh.W * 0.35) {
+            const t = Math.max(0, fwd - 3.5 - a.veh.L * 0.5) * 1.1;
+            target = Math.min(target, t);
+            if (j >= 0 && fwd < bestF) { bestF = fwd; a.blocker = j; }
+          }
         };
-        for (let j = 0; j < ag.length; j++) if (j !== i) look(ag[j].x, ag[j].y);
-        look(player.x, player.y);
+        const cx = Math.floor(c.x / CELL), cy = Math.floor(c.y / CELL);
+        for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) {
+          const l = this.grid.get((cx + u) * 100003 + cy + v);
+          if (l) for (const j of l) if (j !== i) look(ag[j].x, ag[j].y, j);
+        }
+        look(player.x, player.y, -1);
       }
 
       const inp = a.input;
       inp.steer = clamp(delta / maxSt, -1, 1);
-      if (c.vx > target) inp.throttle = c.vx > 0.4 ? -clamp((c.vx - target) * 0.5, 0, 1) : 0;
+      if (a.driver) { inp.throttle = c.vx > 0.4 ? -1 : 0; inp.steer = 0; inp.handbrake = true; }
+      else if (c.vx > target) inp.throttle = c.vx > 0.4 ? -clamp((c.vx - target) * 0.5, 0, 1) : 0;
       else inp.throttle = clamp((target - c.vx) * 0.6, 0, 0.6);
 
+      if (!a.driver) inp.handbrake = false;
       const px = c.x, py = c.y, pth = c.th;
       stepCar(c, inp, dt);
 
@@ -131,13 +235,29 @@ export class Traffic {
         c.vx *= 0.2; c.vy = c.w = 0;
       }
 
+      // cars never pass through each other: if a move would create an overlap, undo it and stay put
+      const cornersNow = corners(c.x, c.y, c.th, c.L, c.W);
+      for (const j of this.near(c.x, c.y, nb)) {
+        if (j === i) continue;
+        const o = ag[j].car;
+        if (Math.hypot(o.x - c.x, o.y - c.y) > (c.L + o.L) / 2 + 0.5) continue;
+        const oc = corners(o.x, o.y, o.th, o.L, o.W);
+        if (!obbOverlap(cornersNow, oc)) continue;
+        if (obbOverlap(corners(px, py, pth, c.L, c.W), oc)) continue; // already overlapping before: let it move apart
+        c.x = px; c.y = py; c.th = pth;
+        c.vx *= 0.1; c.vy = c.w = 0;
+        break;
+      }
+
       a.x = c.x; a.y = c.y; a.th = c.th;
       a.still = c.vx < 0.3 ? a.still + dt : 0;
-      if (a.still > 4 && a.ghost <= 0) a.ghost = 4;
-      // wedged for a long time: respawn away from the player
-      a.stuck = c.vx < 0.3 && target > 1 ? a.stuck + dt : 0;
-      if (a.stuck > 3 && Math.hypot(a.x - player.x, a.y - player.y) > 55) this.place(a, player, 60);
-      else if (a.stuck > 10) a.ghost = 0, a.stuck = 6;
+      // stuck behind another stopped car: some drivers get out and shout at the other one
+      const far = Math.hypot(a.x - player.x, a.y - player.y);
+      if (!a.driver && a.hot && a.cool <= 0 && a.still > 3 && a.blocker >= 0 && ag[a.blocker].still > 2 && far < 160 && this.drivers.length < EXTRA_MAX) this.startArgument(a, a.blocker);
+      if (a.driver) this.updateDriver(a, dt);
+      // gridlocked for a very long time and out of sight: respawn elsewhere
+      a.stuck = c.vx < 0.3 ? a.stuck + dt : 0;
+      if (a.stuck > 45 && far > 70) this.place(a, player, 70);
       this.set.setPose(i, a.x, a.y, a.th);
     }
     this.set.commit();

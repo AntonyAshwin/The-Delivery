@@ -3,6 +3,8 @@ import { rng } from './world.js';
 
 const SHIRTS = ['#c0392b', '#2f6fa8', '#e8e0cf', '#3f8f4a', '#e3b92a', '#7a4a9a', '#d9604f', '#1d1f22', '#e8801f', '#5a6a8a', '#f2c6c0', '#8a2f2a'];
 const PANTS = ['#2f3340', '#1d1f22', '#4a4338', '#3b4a63', '#6b6f76', '#e8e0cf'];
+const HAIR = ['#1a1412', '#2a1d16', '#3a2a20', '#111111', '#6b6b6b'];
+export const EXTRA_MAX = 250;
 const SKIN = ['#8d5a3c', '#a8714c', '#6f452c', '#c08a60', '#b9825a'];
 const NARROW = 9; // most lanes here are ~8 m: narrow, no pavement // roads narrower than this have no real pavement: people walk on the street itself
 const FOOT = 0.5; // footprint (m) used against buildings, parked vehicles, trees and poles
@@ -13,7 +15,7 @@ const tc = (h) => new THREE.Color(h);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 export class Pedestrians {
-  constructor(world, scene, count) {
+  constructor(world, scene, count, extras = []) {
     this.world = world;
     this.obs = world.obstacles;
     this.r = rng(8128);
@@ -24,33 +26,78 @@ export class Pedestrians {
     this.lm = new THREE.Matrix4();
     this.rz = new THREE.Matrix4();
 
-    const torso = new THREE.BoxGeometry(0.24, 0.6, 0.42).translate(0, 1.1, 0);
-    const head = new THREE.SphereGeometry(0.12, 8, 6).translate(0, 1.52, 0);
-    const leg = new THREE.BoxGeometry(0.16, 0.8, 0.17).translate(0, -0.4, 0); // pivot at the hip
+    // extras: drivers who stepped out of their cars (owned by Traffic), drawn with the same meshes
+    this.extras = extras;
+    const cap = count + EXTRA_MAX;
+    const torso = new THREE.BoxGeometry(0.2, 0.56, 0.34).translate(0, 1.1, 0);
+    const head = new THREE.SphereGeometry(0.11, 8, 6).translate(0, 1.5, 0);
+    const hair = new THREE.SphereGeometry(0.115, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(-0.01, 1.51, 0);
+    const leg = new THREE.BoxGeometry(0.14, 0.82, 0.14).translate(0, -0.41, 0); // pivot at the hip
+    const shoe = new THREE.BoxGeometry(0.26, 0.08, 0.15).translate(0.05, -0.78, 0);
+    const arm = new THREE.BoxGeometry(0.09, 0.3, 0.09).translate(0, -0.15, 0); // pivot at the shoulder
+    const hand = new THREE.BoxGeometry(0.08, 0.3, 0.08).translate(0, -0.45, 0);
     const mat = () => new THREE.MeshLambertMaterial();
     this.parts = {
-      torso: new THREE.InstancedMesh(torso, mat(), count),
-      head: new THREE.InstancedMesh(head, mat(), count),
-      legL: new THREE.InstancedMesh(leg, mat(), count),
-      legR: new THREE.InstancedMesh(leg, mat(), count),
+      torso: new THREE.InstancedMesh(torso, mat(), cap),
+      head: new THREE.InstancedMesh(head, mat(), cap),
+      hair: new THREE.InstancedMesh(hair, mat(), cap),
+      legL: new THREE.InstancedMesh(leg, mat(), cap),
+      legR: new THREE.InstancedMesh(leg, mat(), cap),
+      shoeL: new THREE.InstancedMesh(shoe, mat(), cap),
+      shoeR: new THREE.InstancedMesh(shoe, mat(), cap),
+      armL: new THREE.InstancedMesh(arm, mat(), cap),
+      armR: new THREE.InstancedMesh(arm, mat(), cap),
+      handL: new THREE.InstancedMesh(hand, mat(), cap),
+      handR: new THREE.InstancedMesh(hand, mat(), cap),
     };
     this.parts.torso.castShadow = true;
     for (const m of Object.values(this.parts)) { m.frustumCulled = false; scene.add(m); }
 
-    for (let i = 0; i < count; i++) {
-      const p = {
+    for (let i = 0; i < cap; i++) {
+      const p = i >= count ? null : {
         x: 0, y: 0, th: 0, vx: 0, vy: 0, speed: 0.9 + this.r() * 0.7, phase: this.r() * 6.28,
         side: this.r() < 0.5 ? 1 : -1, mag: 0.1 + this.r() * 0.3, stuck: 0, hold: false, flee: false,
       };
-      this.place(p, null);
-      this.list.push(p);
+      if (p) { this.place(p, null); this.list.push(p); }
       const shirt = tc(pick(this.r, SHIRTS)), pants = tc(pick(this.r, PANTS));
       this.parts.torso.setColorAt(i, shirt);
-      this.parts.head.setColorAt(i, tc(pick(this.r, SKIN)));
       this.parts.legL.setColorAt(i, pants);
       this.parts.legR.setColorAt(i, pants);
+      const skin = tc(pick(this.r, SKIN));
+      this.parts.head.setColorAt(i, skin);
+      this.parts.handL.setColorAt(i, skin);
+      this.parts.handR.setColorAt(i, skin);
+      this.parts.armL.setColorAt(i, shirt);
+      this.parts.armR.setColorAt(i, shirt);
+      this.parts.hair.setColorAt(i, tc(pick(this.r, HAIR)));
+      this.parts.shoeL.setColorAt(i, tc(0x222222));
+      this.parts.shoeR.setColorAt(i, tc(0x222222));
     }
     this.render(0);
+  }
+
+  // is (x, y) within `m` metres of any vehicle body (player included)?
+  inVehicle(x, y, m = 0.45) {
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = this.grid.get((cx + i) * 100003 + cy + j);
+      if (!a) continue;
+      for (const v of a) {
+        const c = Math.cos(v.th), s = Math.sin(v.th), dx = x - v.x, dy = y - v.y;
+        if (Math.abs(dx * c + dy * s) < v.L / 2 + m && Math.abs(-dx * s + dy * c) < v.W / 2 + m) return true;
+      }
+    }
+    return false;
+  }
+
+  // keep everyone out of a circle (used so nobody stands where the player spawns)
+  clearArea(x, y, radius) {
+    for (const p of this.list) if (Math.hypot(p.x - x, p.y - y) < radius) this.place(p, { x, y }, radius);
+  }
+
+  // a step is allowed on free ground and never into a vehicle (unless already overlapping one, so they can get out)
+  canStep(p, nx, ny) {
+    return this.free(nx, ny) && (!this.inVehicle(nx, ny) || this.inVehicle(p.x, p.y));
   }
 
   free(x, y) { return !this.obs.hitsStatic(x, y, 0, FOOT, FOOT); }
@@ -136,7 +183,7 @@ export class Pedestrians {
       p.flee = !!th;
       if (th) {
         let sd = Math.abs(th.lat) < 0.1 ? p.side : Math.sign(th.lat);
-        const room = (k) => this.free(p.x + th.nx * k * FOOT, p.y + th.ny * k * FOOT);
+        const room = (k) => this.canStep(p, p.x + th.nx * k * FOOT, p.y + th.ny * k * FOOT);
         if (!room(sd)) sd = -sd;
         if (room(sd)) { dx = th.nx * sd; dy = th.ny * sd; spd = 2.4; rate = 14; } else { spd = 0; p.hold = true; }
       }
@@ -148,9 +195,9 @@ export class Pedestrians {
       // move with wall sliding; never step into a building, parked vehicle, tree or pole
       const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
       let moved = true;
-      if (this.free(nx, ny)) { p.x = nx; p.y = ny; }
-      else if (this.free(nx, p.y)) p.x = nx;
-      else if (this.free(p.x, ny)) p.y = ny;
+      if (this.canStep(p, nx, ny)) { p.x = nx; p.y = ny; }
+      else if (this.canStep(p, nx, p.y)) p.x = nx;
+      else if (this.canStep(p, p.x, ny)) p.y = ny;
       else { moved = false; p.vx = p.vy = 0; }
 
       const sp = Math.hypot(p.vx, p.vy);
@@ -174,30 +221,41 @@ export class Pedestrians {
     this.render(performance.now() / 1000);
   }
 
-  render() {
-    const { torso, head, legL, legR } = this.parts;
+  render(t = 0) {
+    this.time = t;
+    const P = this.parts;
     const m = this.m, lm = this.lm, rz = this.rz;
-    for (let i = 0; i < this.list.length; i++) {
-      const p = this.list[i];
+    const n = this.list.length;
+    for (let i = 0; i < n + this.extras.length; i++) {
+      const p = i < n ? this.list[i] : this.extras[i - n];
       m.makeRotationY(p.th).setPosition(p.x, 0, -p.y);
-      torso.setMatrixAt(i, m);
-      head.setMatrixAt(i, m);
-      const sw = Math.sin(p.phase) * 0.55 * Math.min(1, Math.hypot(p.vx, p.vy) / 0.8);
-      for (const [mesh, z, a] of [[legL, 0.1, sw], [legR, -0.1, -sw]]) {
-        lm.makeTranslation(0, 0.8, z);
+      P.torso.setMatrixAt(i, m);
+      P.head.setMatrixAt(i, m);
+      P.hair.setMatrixAt(i, m);
+      const k = Math.min(1, Math.hypot(p.vx, p.vy) / 0.8);
+      const sw = Math.sin(p.phase) * 0.6 * k;
+      const lim = (mesh, y, z, a) => {
+        lm.makeTranslation(0, y, z);
         rz.makeRotationZ(a);
         lm.multiply(rz);
         mesh.setMatrixAt(i, lm.premultiply(m));
-      }
+      };
+      lim(P.legL, 0.82, 0.1, sw); lim(P.legR, 0.82, -0.1, -sw);
+      lim(P.shoeL, 0.82, 0.1, sw); lim(P.shoeR, 0.82, -0.1, -sw);
+      // arms swing against the legs, or shake in the air when shouting
+      let aL = -sw * 0.9, aR = sw * 0.9;
+      if (p.wave) { const w = Math.sin(this.time * 11 + p.phase); aL = 2.3 + 0.35 * w; aR = 1.1 + 0.5 * Math.sin(this.time * 9 + p.phase); }
+      lim(P.armL, 1.35, 0.22, aL); lim(P.armR, 1.35, -0.22, aR);
+      lim(P.handL, 1.35, 0.22, aL); lim(P.handR, 1.35, -0.22, aR);
     }
-    for (const mesh of Object.values(this.parts)) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of Object.values(this.parts)) { mesh.count = n + this.extras.length; mesh.instanceMatrix.needsUpdate = true; }
     for (const mesh of Object.values(this.parts)) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   // true when a car rectangle (centre x,y, heading th, length L, width W) touches a pedestrian
   hit(x, y, th, L, W) {
     const c = Math.cos(th), s = Math.sin(th);
-    for (const p of this.list) {
+    for (const p of [...this.list, ...this.extras]) {
       const dx = p.x - x, dy = p.y - y;
       if (dx > 6 || dx < -6 || dy > 6 || dy < -6) continue;
       if (Math.abs(dx * c + dy * s) < L / 2 + 0.2 && Math.abs(-dx * s + dy * c) < W / 2 + 0.2) return true;

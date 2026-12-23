@@ -162,6 +162,7 @@ function startMission(m) {
   mission = m;
   car = createCar(m.sx, m.sy, m.th, playerVeh());
   traffic.clearArea(m.sx, m.sy, 45);
+  if (peds) peds.clearArea(m.sx, m.sy, 20);
   goalGroup.position.set(m.gx, 0, -m.gy);
   state = 'ready';
   elapsed = 0;
@@ -340,7 +341,7 @@ function frame(now) {
   world = buildWorld(map, scene);
   const types = trafficTypes(TRAFFIC_COUNT);
   traffic = new Traffic(world, types, new CarSet(scene, types));
-  if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT);
+  if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT, traffic.drivers);
   prerenderMap(map);
   resize();
   newMission();
