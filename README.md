@@ -1,7 +1,7 @@
 # The-Delivery
 
-Isometric, real-scale 3D driving game of Ramamurthy Nagar, Bengaluru, built with Three.js and Vite.
-Reach the goal without touching any building, tree, parked or moving car.
+Isometric, real-scale 3D driving game of a real neighbourhood (default: Ramamurthy Nagar, Bengaluru), built with Three.js and Vite.
+Reach the goal ring without touching any building, tree, parked or moving car. One hit and it's over.
 
 ## Run
 
@@ -10,12 +10,34 @@ npm install
 npm run dev
 ```
 
-## Map data
+Open the URL Vite prints. It works on desktop and mobile (touch controls).
 
-`tools/build_map.py` converts OpenStreetMap data (`tools/osm.json`) into `public/map.json`.
-Map data © OpenStreetMap contributors (ODbL).
+## Configuration (`.env`)
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `MAP_LAT`, `MAP_LON` | Map centre (decimal degrees) | 13.017311, 77.685985 |
+| `MAP_RADIUS` | Map radius in metres | 800 |
+| `OVERPASS_URL` | Overpass API endpoint | `https://overpass-api.de/api/interpreter` |
+| `VITE_TRAFFIC_COUNT` | Number of moving cars | 550 |
+| `VITE_MISSION_MIN`, `VITE_MISSION_MAX` | Start-to-goal distance range (m) | 250, 500 |
+
+`VITE_*` values are read by the game, so restart `npm run dev` after changing them.
+
+## Use another location
+
+1. Edit `MAP_LAT`, `MAP_LON` and `MAP_RADIUS` in `.env`.
+2. Run `npm run map` (needs Python 3). It downloads OpenStreetMap data into `tools/osm.json` and converts it to `public/map.json`.
+3. Run `npm run dev`.
+
+`npm run map:fetch` and `npm run map:build` run the two steps separately.
+
+Buildings, roads, trees, parked vehicles, poles and overhead wires are all generated from the map data. Building heights are guessed (1–4 floors) because OpenStreetMap rarely has them, and the colour palettes suit Indian neighbourhoods.
 
 ## Controls
 
-W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · Chase cam checkbox.
-# The-Delivery
+W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **Chase cam** checkbox follows the car from behind.
+
+## Data
+
+Map data © OpenStreetMap contributors (ODbL).
