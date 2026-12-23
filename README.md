@@ -20,6 +20,7 @@ Open the URL Vite prints. It works on desktop and mobile (touch controls).
 | `MAP_RADIUS` | Map radius in metres | 800 |
 | `OVERPASS_URL` | Overpass API endpoint | `https://overpass-api.de/api/interpreter` |
 | `VITE_TRAFFIC_COUNT` | Number of moving cars | 550 |
+| `VITE_PEDESTRIAN_COUNT` | Number of pedestrians (0 turns them off) | 1500 |
 | `VITE_MISSION_MIN`, `VITE_MISSION_MAX` | Start-to-goal distance range (m) | 250, 500 |
 
 `VITE_*` values are read by the game, so restart `npm run dev` after changing them.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, CarSet, rng } from './world.js';
 import { Traffic, trafficTypes } from './traffic.js';
+import { Pedestrians } from './pedestrians.js';
 import { VEHICLES, VEHICLE_BY_ID, makeVehicleModel } from './vehicles.js';
 import { createCar, stepCar, corners, obbOverlap } from './sim.js';
 
@@ -75,8 +76,8 @@ scene.add(goalGroup);
 // ---------- state ----------
 const ENV = import.meta.env;
 const num = (v, d) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
-const TRAFFIC_COUNT = num(ENV.VITE_TRAFFIC_COUNT, 550), MISSION_MIN = num(ENV.VITE_MISSION_MIN, 250), MISSION_MAX = num(ENV.VITE_MISSION_MAX, 500);
-let world, traffic, mission, car, state = 'loading', t0 = 0, elapsed = 0;
+const TRAFFIC_COUNT = num(ENV.VITE_TRAFFIC_COUNT, 550), MISSION_MIN = num(ENV.VITE_MISSION_MIN, 250), MISSION_MAX = num(ENV.VITE_MISSION_MAX, 500), PED_COUNT = num(ENV.VITE_PEDESTRIAN_COUNT, 1500);
+let world, traffic, peds, mission, car, state = 'loading', t0 = 0, elapsed = 0;
 const input = { throttle: 0, steer: 0, handbrake: false };
 const keys = new Set();
 const touch = { l: false, r: false, g: false, b: false };
@@ -243,6 +244,7 @@ function collide(x, y, th) {
   if (o.hitsBuilding(cs)) return 'building';
   if (o.hitsRect(cs)) return 'parked car';
   if (o.hitsTree(th, x, y, car.L, car.W)) return 'tree';
+  if (peds && peds.hit(x, y, th, car.L, car.W)) return 'pedestrian';
   for (const a of traffic.agents) {
     if (Math.abs(a.x - x) > 6 || Math.abs(a.y - y) > 6) continue;
     if (obbOverlap(cs, corners(a.x, a.y, a.th, a.car.L, a.car.W))) return 'moving car';
@@ -260,6 +262,7 @@ function frame(now) {
   if (state === 'loading') return;
 
   traffic.update(dt, car);
+  if (peds) peds.update(dt, [...traffic.cars, car], car);
   if (state === 'playing') {
     readInput(dt);
     const prev = { x: car.x, y: car.y, th: car.th };
@@ -337,10 +340,11 @@ function frame(now) {
   world = buildWorld(map, scene);
   const types = trafficTypes(TRAFFIC_COUNT);
   traffic = new Traffic(world, types, new CarSet(scene, types));
+  if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT);
   prerenderMap(map);
   resize();
   newMission();
   console.log('world', world.stats);
-  window.__game = { world, traffic, get car() { return car; }, get state() { return state; }, scene, camera, renderer };
+  window.__game = { world, traffic, peds, get car() { return car; }, get state() { return state; }, scene, camera, renderer };
   requestAnimationFrame(frame);
 })();

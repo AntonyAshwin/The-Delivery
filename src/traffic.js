@@ -28,6 +28,8 @@ export class Traffic {
     }
   }
 
+  get cars() { return this.agents.map((a) => a.car); } // for pedestrian lookups
+
   pickNext(edge) {
     let cand = edge.to.out.filter((o) => o.to !== edge.from);
     if (!cand.length) cand = edge.to.out;
