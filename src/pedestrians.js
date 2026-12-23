@@ -193,16 +193,19 @@ export class Pedestrians {
       p.vx += (tvx - p.vx) * k; p.vy += (tvy - p.vy) * k;
 
       // move with wall sliding; never step into a building, parked vehicle, tree or pole
-      const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
+      const ox = p.x, oy = p.y, nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
       let moved = true;
       if (this.canStep(p, nx, ny)) { p.x = nx; p.y = ny; }
       else if (this.canStep(p, nx, p.y)) p.x = nx;
       else if (this.canStep(p, p.x, ny)) p.y = ny;
       else { moved = false; p.vx = p.vy = 0; }
 
+      // use the distance actually covered, so a pedestrian pushing against a car or wall stands still instead of walking on the spot
+      const real = Math.hypot(p.x - ox, p.y - oy) / dt;
+      if (real < Math.hypot(p.vx, p.vy) * 0.5) { p.vx *= 0.3; p.vy *= 0.3; }
       const sp = Math.hypot(p.vx, p.vy);
-      p.stuck = !moved || (sp < 0.1 && !p.hold) ? p.stuck + dt : 0;
-      if (p.stuck > 3 && !p.flee) {
+      p.stuck = !moved || (real < 0.15 && !p.hold) ? p.stuck + dt : 0;
+      if (p.stuck > 1.5 && !p.flee) {
         // blocked: turn around, and after a few tries reappear somewhere out of sight
         const rev = e.to.out.find((o) => o.to === e.from);
         p.stuck = 0;

@@ -37,7 +37,7 @@ Buildings, roads, trees, parked vehicles, poles and overhead wires are all gener
 
 ## Controls
 
-W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **Chase cam** checkbox follows the car from behind.
+W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **Space** on the result screen starts a new random route · **View** selector (or **C**) switches between the isometric camera, a chase camera and a third-person view behind the car.
 
 ## Data
 

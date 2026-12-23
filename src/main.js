@@ -23,6 +23,7 @@ sun.shadow.bias = -0.0006;
 scene.add(sun, sun.target);
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
+const tpCam = new THREE.PerspectiveCamera(62, 1, 0.3, 900); // third-person view behind the car
 let zoom = 1;
 // camera orbit: az = horizontal angle, el = tilt above the ground (radians)
 const view = { az: Math.PI / 4, el: 0.74 };
@@ -44,6 +45,8 @@ function resize() {
   const hh = 34 / zoom, ww = hh * (w / h);
   Object.assign(camera, { left: -ww, right: ww, top: hh, bottom: -hh });
   camera.updateProjectionMatrix();
+  tpCam.aspect = w / h;
+  tpCam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 addEventListener('wheel', (e) => { zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); resize(); }, { passive: true });
@@ -85,8 +88,10 @@ let steerSmooth = 0;
 const camTarget = new THREE.Vector3();
 const overlay = $('overlay');
 
+let overlayAt = 0;
 function showOverlay(title, text, buttons) {
   overlay.classList.remove('hidden');
+  overlayAt = performance.now();
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = text;
   $('pick').classList.toggle('on', title === 'Deliver !');
@@ -167,9 +172,18 @@ function startMission(m) {
   state = 'ready';
   elapsed = 0;
   camTarget.set(m.sx, 0, -m.sy);
+  tpInit = false;
   showOverlay('Deliver !', '', [['Start', begin]]);
 }
-$('chase').addEventListener('change', (e) => e.target.blur());
+const camMode = $('camMode');
+camMode.value = localStorage.getItem('camMode') || 'iso';
+camMode.addEventListener('change', (e) => { localStorage.setItem('camMode', camMode.value); e.target.blur(); });
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyC' || e.repeat) return;
+  const o = ['iso', 'chase', 'third'];
+  camMode.value = o[(o.indexOf(camMode.value) + 1) % o.length];
+  localStorage.setItem('camMode', camMode.value);
+});
 const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); } };
 const newMission = () => startMission(pickMission(Math.random));
 const retry = () => startMission(mission);
@@ -179,6 +193,7 @@ addEventListener('keydown', (e) => {
   if (state === 'ready' && e.code === 'ArrowLeft') chooseVehicle(-1);
   else if (state === 'ready' && e.code === 'ArrowRight') chooseVehicle(1);
   else if (state === 'ready' && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
+  else if (e.code === 'Space' && (state === 'crashed' || state === 'won') && !e.repeat && performance.now() - overlayAt > 400) newMission(); // the delay stops a handbrake press from skipping the result
   else if (e.code === 'KeyR') retry();
   else if (e.code === 'KeyN') newMission();
   else if (e.code === 'Enter' && (state === 'crashed' || state === 'won')) (state === 'won' ? newMission : retry)();
@@ -308,7 +323,10 @@ function frame(now) {
   if (keys.has('KeyE')) view.az -= dt * 1.6;
   if (keys.has('KeyF')) view.el += dt * 1.0;
   if (keys.has('KeyV')) view.el -= dt * 1.0;
-  if ($('chase').checked && state === 'playing') {
+  const mode = camMode.value;
+  if (mode === 'third') {
+    view.az = Math.atan2(-Math.cos(car.th), Math.sin(car.th)); // keeps the minimap rotating with the heading
+  } else if (mode === 'chase' && state === 'playing') {
     // swing the camera behind the car's heading (shortest angular path)
     const want = Math.atan2(-Math.cos(car.th), Math.sin(car.th));
     let diff = want - view.az;
@@ -320,19 +338,32 @@ function frame(now) {
   const D = 190;
   camera.position.copy(camTarget).add(tmp.set(Math.sin(view.az) * Math.cos(view.el) * D, Math.sin(view.el) * D, Math.cos(view.az) * Math.cos(view.el) * D));
   camera.lookAt(camTarget);
+  if (mode === 'third') {
+    // sit behind and above the car, scaled to its size, and look down the road ahead
+    const back = car.L * 0.5 + 5.5, up = 2.4 + car.W * 0.5, fx = Math.cos(car.th), fy = Math.sin(car.th);
+    const sm = 1 - Math.exp(-dt * 10);
+    tmp.set(car.x - fx * back, up, -(car.y - fy * back));
+    if (!tpInit) { tpCam.position.copy(tmp); tpInit = true; } else tpCam.position.lerp(tmp, sm);
+    tpLook.lerp(tmp.set(car.x + fx * 8, 1.1, -(car.y + fy * 8)), sm);
+    tpCam.lookAt(tpLook);
+  }
+  const active = mode === 'third' ? tpCam : camera;
   sun.target.position.copy(camTarget);
   sun.position.copy(camTarget).add(tmp.set(-60, 110, 50));
-  renderer.render(scene, camera);
+  renderer.render(scene, active);
 
   // HUD
   const d = Math.hypot(car.x - mission.gx, car.y - mission.gy);
   $('stats').innerHTML = `${Math.abs(car.vx * 3.6).toFixed(0)} km/h<br><small>⏱ ${elapsed.toFixed(1)} s</small>`;
   $('dist').textContent = `${d.toFixed(0)} m`;
-  const p = new THREE.Vector3(mission.gx, 0, -mission.gy).project(camera);
-  const q = new THREE.Vector3(car.x, 0, -car.y).project(camera);
+  const p = new THREE.Vector3(mission.gx, 0, -mission.gy).project(active);
+  const q = new THREE.Vector3(car.x, 0, -car.y).project(active);
   $('arr').style.transform = `rotate(${Math.atan2(-(p.y - q.y) * innerHeight, (p.x - q.x) * innerWidth)}rad)`;
   drawMini();
 }
+
+let tpInit = false;
+const tpLook = new THREE.Vector3();
 
 // ---------- boot ----------
 (async () => {
