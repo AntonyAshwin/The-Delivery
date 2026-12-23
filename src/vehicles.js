@@ -1,6 +1,7 @@
 // Vehicle catalogue: Indian road traffic. Each type has real-world dimensions, a low-poly model (src/assets/vehicles/) and its own physics.
 // Local frame: x = forward, y = up, z = left/right. L/W are the collision rectangle (m).
 import * as THREE from 'three';
+import { weather } from './graphics.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASE_PHYSICS } from './sim.js';
 import { col, tint, RUBBER } from './assets/geo.js';
@@ -14,7 +15,7 @@ import { bikeShape } from './assets/vehicles/bike.js';
 // Number plates, front and back: commercial vehicles (taxi, auto, tempo, bus, pickup, ambulance) carry yellow plates, private ones white; text is black.
 const COMMERCIAL = new Set(['taxi', 'auto', 'tempo', 'bus', 'truck', 'ambulance']);
 const PLATE_AT = { // [front x, rear x, front y, rear y, width]
-  auto: [1.03, -1.32, 0.7, 0.62, 0.34], bike: [0.9, null, 0.62, 0, 0.18], parkedbike: [0.9, null, 0.62, 0, 0.18],
+  auto: [1.03, -1.32, 0.7, 0.62, 0.34], bike: [0.9, null, 0.62, 0, 0.18], bike2: [0.9, null, 0.62, 0, 0.18], bike3: [0.9, null, 0.62, 0, 0.18], parkedbike: [0.9, null, 0.62, 0, 0.18],
   bus: [null, null, 0.5, 0.5, 0.5], truck: [null, null, 0.45, 0.85, 0.5], van: [null, null, 0.35, 0.35, 0.5], tempo: [null, null, 0.35, 0.35, 0.5], ambulance: [null, null, 0.35, 0.35, 0.5],
 };
 function addPlates(t, v) {
@@ -25,7 +26,7 @@ function addPlates(t, v) {
     t.db(0.012, w * 0.14, w * 0.78, x + dir * 0.02, y, 0, ink);
   };
   side(fx ?? v.L / 2 + 0.01, fy, 1);
-  if (v.id !== 'bike' && v.id !== 'parkedbike') side(rx ?? -v.L / 2 - 0.01, ry, -1);
+  if (!v.id.startsWith('bike') && v.id !== 'parkedbike') side(rx ?? -v.L / 2 - 0.01, ry, -1);
 }
 
 // ---------- catalogue ----------
@@ -45,6 +46,8 @@ export const VEHICLES = [
   mk('truck', 'Mahindra Bolero Pickup', { L: 5.0, W: 1.7, H: 1.9, mass: 1900, power: 62, wb: 3.0, maxSteer: 0.55, speed: 0.9, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0', '#e9e9e4', '#2f4e86', '#a82a2a', '#e8c040'], shape: () => truckShape({ L: 5.0, W: 1.7, H: 1.9, wb: 3.0 }) }),
   mk('auto', 'Auto Rickshaw', { L: 2.6, W: 1.35, H: 1.8, mass: 450, power: 9, wb: 2.0, maxSteer: 0.75, tune: { power: 16000, gearForce: [2300, 1900, 1500, 1200, 1000], vmax: 14, Iz: 380 }, speed: 0.8, wTraffic: 0.09, wParked: 0, colors: ['#e9b42c', '#e9b42c', '#3f8f4a', '#c9a227'], shape: () => autoShape({ L: 2.6, W: 1.35, wb: 2.0 }) }),
   mk('bike', 'Motorcycle', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
+  mk('bike2', 'Motorcycle (2 riders)', { playable: false, L: 1.9, W: 0.7, H: 1.7, mass: 230, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.0, wTraffic: 0.05, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76'], shape: () => bikeShape({ wb: 1.3, pillion: 1 }) }),
+  mk('bike3', 'Motorcycle (3 riders)', { playable: false, L: 1.9, W: 0.7, H: 1.7, mass: 260, power: 9, wb: 1.3, maxSteer: 0.55, speed: 0.95, wTraffic: 0.02, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1'], shape: () => bikeShape({ wb: 1.3, pillion: 2 }) }),
   // parked two-wheelers along the kerb: same model, no rider
   mk('parkedbike', 'Parked Motorcycle', { playable: false, L: 1.9, W: 0.7, H: 1.35, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1, wTraffic: 0, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3, rider: false }) }),
   mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
@@ -105,14 +108,14 @@ export function makeVehicleModel(v, colorHex, withXray = true) {
   const geo = vehicleGeometry(v);
   const g = new THREE.Group();
   const paintColor = v.colors.length === 1 ? v.colors[0] : colorHex;
-  const paint = new THREE.Mesh(geo.paint, new THREE.MeshLambertMaterial({ color: paintColor, vertexColors: false }));
-  const dark = geo.darkNoWheels ? new THREE.Mesh(geo.darkNoWheels, new THREE.MeshLambertMaterial({ vertexColors: true })) : null;
+  const paint = new THREE.Mesh(geo.paint, weather(new THREE.MeshPhysicalMaterial({ color: paintColor, roughness: 0.28, metalness: 0.55, clearcoat: 0.8, clearcoatRoughness: 0.08 }), { grain: 0.05, patch: 0.06, grime: 0.22, scale: 5 }));
+  const dark = geo.darkNoWheels ? new THREE.Mesh(geo.darkNoWheels, weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), { grain: 0.18, patch: 0.05, grime: 0.2, scale: 4 })) : null;
   paint.geometry = geo.paint;
   // paint geometry carries white vertex colours, so a plain material colour tints it
   const parts = [paint, dark].filter(Boolean);
   parts.forEach((m) => { m.castShadow = true; g.add(m); });
-  const wheelMat = new THREE.MeshLambertMaterial({ color: RUBBER });
-  const rimMat = new THREE.MeshLambertMaterial({ color: RIM }), hubMat = new THREE.MeshLambertMaterial({ color: HUB });
+  const wheelMat = weather(new THREE.MeshStandardMaterial({ color: RUBBER, roughness: 0.95 }), { grain: 0.35, scale: 6 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: RIM, metalness: 0.9, roughness: 0.3 }), hubMat = new THREE.MeshStandardMaterial({ color: HUB });
   // visible car pixels write stencil 1; the x-ray only draws where the car is hidden behind something
   for (const m of [paint, dark, { material: wheelMat }, { material: rimMat }, { material: hubMat }]) if (m) Object.assign(m.material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
   const pivots = [];

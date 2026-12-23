@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { weather } from './graphics.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { vehicleGeometry, pickWeighted, VEHICLE_BY_ID } from './vehicles.js';
 import { col as tc, pick } from './assets/geo.js';
 import { ROOFS, WALLS, TREE_GREENS, BUSH_GREENS } from './assets/palettes.js';
-import { treeGeometry, bushGeometry, TRUNK_COLOR } from './assets/tree.js';
+import { treeGeometry, bushGeometry, palmGeometry, TRUNK_COLOR } from './assets/tree.js';
 import { poleGeometry, POLE_COLORS } from './assets/pole.js';
 import { buildingDetails } from './assets/building.js';
 import { Obstacles, Grid, corners, bbox, pointInPoly, CAR, obbOverlap } from './sim.js';
@@ -34,8 +35,8 @@ export class CarSet {
     this.m = new THREE.Matrix4();
     for (const g of this.groups.values()) {
       const geo = vehicleGeometry(g.veh), n = g.items.length;
-      g.paint = new THREE.InstancedMesh(geo.paint, new THREE.MeshLambertMaterial(), n);
-      g.dark = new THREE.InstancedMesh(geo.dark, new THREE.MeshLambertMaterial({ vertexColors: true }), n);
+      g.paint = new THREE.InstancedMesh(geo.paint, weather(new THREE.MeshPhysicalMaterial({ roughness: 0.28, metalness: 0.55, clearcoat: 0.8, clearcoatRoughness: 0.08 }), { grain: 0.05, patch: 0.06, grime: 0.22, scale: 5 }), n);
+      g.dark = new THREE.InstancedMesh(geo.dark, weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), { grain: 0.18, patch: 0.05, grime: 0.2, scale: 4 }), n);
       g.items.forEach((c, k) => g.paint.setColorAt(k, tc(c)));
       for (const m of [g.paint, g.dark]) { m.castShadow = true; m.frustumCulled = false; scene.add(m); }
     }
@@ -56,7 +57,7 @@ function flatPoly(pts, y, color, scene) {
   const g = new THREE.ShapeGeometry(shape);
   g.rotateX(-Math.PI / 2);
   g.translate(0, y, 0);
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
+  const m = new THREE.Mesh(g, weather(new THREE.MeshStandardMaterial({ color, roughness: 1 }), { grain: 0.25, patch: 0.2, scale: 0.8 }));
   m.receiveShadow = true;
   scene.add(m);
 }
@@ -84,6 +85,17 @@ export function buildWorld(map, scene) {
     return false;
   };
   world.onMain = onMain;
+  const roadSegs = [];
+  for (const rd of map.roads) for (let k = 0; k < rd.pts.length - 1; k++) roadSegs.push([rd.pts[k], rd.pts[k + 1], rd.w / 2]);
+  const roadDist = (x, y) => {
+    let best = Infinity;
+    for (const [a, b, hw] of roadSegs) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+      best = Math.min(best, Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) - hw);
+    }
+    return best;
+  };
 
   const CH = 150;
   const chunks = new Map();
@@ -108,9 +120,9 @@ export function buildWorld(map, scene) {
     const ck = Math.floor(x0 / CH) + ',' + Math.floor(y0 / CH);
     if (!chunks.has(ck)) chunks.set(ck, []);
     chunks.get(ck).push(g);
-    for (const eg of buildingDetails(b.pts, h, wall, roof, r, onMain)) chunks.get(ck).push(eg);
+    for (const eg of buildingDetails(b.pts, h, wall, roof, r, onMain, roadDist)) chunks.get(ck).push(eg);
   });
-  const bMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bMat = weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), { grain: 0.16, patch: 0.2, grime: 0.3, scale: 1.4, streak: 0.14 });
   for (const gs of chunks.values()) {
     const m = new THREE.Mesh(mergeGeometries(gs), bMat);
     m.castShadow = m.receiveShadow = true;
@@ -119,14 +131,14 @@ export function buildWorld(map, scene) {
 
   // ---------- ground + green areas ----------
   const groundSize = Math.max(4000, (map.radius || 800) * 5);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundSize, groundSize).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3a98f' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundSize, groundSize).rotateX(-Math.PI / 2), weather(new THREE.MeshStandardMaterial({ color: '#b3a98f', roughness: 1 }), { grain: 0.18, patch: 0.2, scale: 0.7 }));
   ground.receiveShadow = true;
   scene.add(ground);
   const GREEN = { wood: '#4a7d3c', forest: '#4a7d3c', scrub: '#7b9150', grass: '#79a24b', recreation_ground: '#8fb35c', park: '#79a24b', garden: '#6f9a46', playground: '#a9a07f' };
   for (const gz of map.green) try { flatPoly(gz.pts, 0.03, GREEN[gz.kind] || '#79a24b', scene); } catch {}
 
   // ---------- roads ----------
-  const sh = [], as = [], ln = [];
+  const shM = [], asM = [], ln = [], shS = [], asS = [];
   const tri = (arr, a, b, c, d, y) => {
     arr.push(a[0], y, -a[1], b[0], y, -b[1], c[0], y, -c[1], a[0], y, -a[1], c[0], y, -c[1], d[0], y, -d[1]);
   };
@@ -145,27 +157,67 @@ export function buildWorld(map, scene) {
   const roadGrid = new Grid(), segs = [];
   for (const rd of map.roads) {
     const hw = rd.w / 2;
+    // side streets are worn concrete with paver edges; main roads are asphalt
+    const main = rd.w >= 9.5 || /primary|secondary|tertiary|trunk/.test(rd.cls || '');
+    const sh = main ? shM : shS, as = main ? asM : asS, ext = main ? 0.5 : 0.9;
     for (let k = 0; k < rd.pts.length; k++) {
       const p = rd.pts[k];
-      disc(sh, p, hw + 0.5, 0.05); disc(as, p, hw, 0.07);
+      disc(sh, p, hw + ext, 0.05); disc(as, p, hw, 0.07);
       if (k < rd.pts.length - 1) {
         const q = rd.pts[k + 1];
-        ribbon(sh, p, q, hw + 0.5, 0.05); ribbon(as, p, q, hw, 0.07);
+        ribbon(sh, p, q, hw + ext, 0.05); ribbon(as, p, q, hw, 0.07);
         if (rd.w >= 9.5) ribbon(ln, p, q, 0.08, 0.09);
         segs.push({ p, q, hw });
         roadGrid.add(segs.length - 1, Math.min(p[0], q[0]) - hw - 2, Math.min(p[1], q[1]) - hw - 2, Math.max(p[0], q[0]) + hw + 2, Math.max(p[1], q[1]) + hw + 2);
       }
     }
   }
-  const mk = (arr, color) => {
+  const mk = (arr, color, opts) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, weather(new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: opts.rough }), opts));
     m.receiveShadow = true;
     scene.add(m);
   };
-  mk(sh, '#8f8a7c'); mk(as, '#4c4d52'); mk(ln, '#d9d3a8');
+  mk(shM, '#8f8a7c', { rough: 0.95, grain: 0.15, patch: 0.12, scale: 1.5 });
+  mk(asM, '#4c4d52', { rough: 0.9, grain: 0.22, patch: 0.14, scale: 3 });
+  mk(shS, '#a58f80', { rough: 0.95, grain: 0.2, patch: 0.15, scale: 2.5, tile: 0.45 });
+  mk(asS, '#a7a398', { rough: 0.92, grain: 0.14, patch: 0.22, scale: 1.2 });
+  mk(ln, '#d9d3a8', { rough: 0.9, grain: 0.1, patch: 0.1, scale: 2 });
+
+  // potholes and repair patches
+  {
+    const pr = rng(9090), pg = [];
+    for (const rd of map.roads) {
+      if (rd.w < 3 || rd.cls === 'track') continue;
+      const main = rd.w >= 9.5 || /primary|secondary|tertiary|trunk/.test(rd.cls || '');
+      for (let k = 0; k < rd.pts.length - 1; k++) {
+        const p = rd.pts[k], q = rd.pts[k + 1], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+        if (len < 2) continue;
+        const ux = dx / len, uy = dy / len, th = Math.atan2(uy, ux);
+        for (let s = pr() * 14; s < len; s += 12 + pr() * 22) {
+          if (pr() < 0.45) continue;
+          const o = (pr() * 2 - 1) * (rd.w / 2 - 0.9), cx = p[0] + ux * s - uy * o, cy = p[1] + uy * s + ux * o;
+          const patch = pr() < 0.55;
+          const add = (rx, rz, c, y) => {
+            const g = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2).scale(rx, 1, rz).rotateY(th).translate(cx, y, -cy);
+            const cc = tc(c), n = g.attributes.position.count, ca = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) { ca[i * 3] = cc.r; ca[i * 3 + 1] = cc.g; ca[i * 3 + 2] = cc.b; }
+            g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+            pg.push(g);
+          };
+          if (patch) add(0.8 + pr() * 1.4, 0.6 + pr() * 0.9, main ? '#5d5d61' : '#6d675e', 0.078);
+          else { const r1 = 0.3 + pr() * 0.45; add(r1 * 1.5, r1 * 1.25, '#8c8474', 0.078); add(r1, r1 * 0.8, '#3b342d', 0.082); }
+        }
+      }
+    }
+    if (pg.length) {
+      const m = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.receiveShadow = true;
+      scene.add(m);
+    }
+  }
 
   // signed clearance from the nearest road edge (negative = on a road)
   const clearance = (x, y) => {
@@ -282,9 +334,12 @@ export function buildWorld(map, scene) {
       if (gz.kind === 'scrub' && tr() < 0.7) bushPts.push([x, y]); else treePts.push([x, y, 0]);
     }
   }
+  const palmPts = [];
+  for (let i = treePts.length - 1; i >= 0; i--) if (tr() < 0.07) palmPts.push(treePts.splice(i, 1)[0]);
   const { trunk: trunkG, crown: crownG } = treeGeometry();
-  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshLambertMaterial({ color: TRUNK_COLOR }), treePts.length);
-  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshLambertMaterial({ flatShading: true }), treePts.length);
+  const trunks = new THREE.InstancedMesh(trunkG, weather(new THREE.MeshStandardMaterial({ color: TRUNK_COLOR, roughness: 1 }), { grain: 0.5, patch: 0.3, scale: 2, stretch: 0.1 }), treePts.length);
+  const crowns = new THREE.InstancedMesh(crownG, weather(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.85 }), { grain: 0.4, patch: 0.25, scale: 1.2 }), treePts.length);
+  const Y = new THREE.Vector3(0, 1, 0), Q2 = new THREE.Quaternion();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3();
   treePts.forEach(([x, y], i) => {
     const h = 5.5 + tr() * 3.5, cr = 2 + tr() * 1.4;
@@ -295,7 +350,7 @@ export function buildWorld(map, scene) {
   });
   trunks.castShadow = crowns.castShadow = true;
   scene.add(trunks, crowns);
-  const bushes = new THREE.InstancedMesh(bushGeometry(), new THREE.MeshLambertMaterial({ flatShading: true }), bushPts.length);
+  const bushes = new THREE.InstancedMesh(bushGeometry(), weather(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.85 }), { grain: 0.4, patch: 0.25, scale: 2 }), bushPts.length);
   bushPts.forEach(([x, y], i) => {
     const s = 0.6 + tr() * 0.6;
     M.compose(Pv.set(x, s * 0.55, -y), Q, S.set(s * 1.2, s * 0.8, s * 1.2)); bushes.setMatrixAt(i, M);
@@ -303,6 +358,21 @@ export function buildWorld(map, scene) {
   });
   bushes.castShadow = true;
   scene.add(bushes);
+  if (palmPts.length) {
+    const { trunk: pt, crown: pc } = palmGeometry();
+    const ptm = new THREE.InstancedMesh(pt, weather(new THREE.MeshStandardMaterial({ color: '#7a6a55', roughness: 1 }), { grain: 0.3, patch: 0.2, scale: 3, stretch: 0.15 }), palmPts.length);
+    const pcm = new THREE.InstancedMesh(pc, new THREE.MeshStandardMaterial({ color: '#4c8a37', roughness: 0.8, side: THREE.DoubleSide }), palmPts.length);
+    palmPts.forEach(([x, y], i) => {
+      const h = 7 + tr() * 4, sc = 0.9 + tr() * 0.4;
+      M.compose(Pv.set(x, 0, -y), Q, S.set(1, h, 1)); ptm.setMatrixAt(i, M);
+      Q2.setFromAxisAngle(Y, tr() * 6.28);
+      M.compose(Pv.set(x, h, -y), Q2, S.set(sc, sc, sc)); pcm.setMatrixAt(i, M);
+      pcm.setColorAt(i, tc(pick(tr, ['#4c8a37', '#5a9a3e', '#3f7a31'])));
+      obstacles.addTree(x, y, 0.3);
+    });
+    ptm.castShadow = pcm.castShadow = true;
+    scene.add(ptm, pcm);
+  }
   // ---------- street furniture: poles + overhead wires, parked two-wheelers ----------
   const fr = rng(555);
   const poles = [], wires = [], cross = [], bikes = [], autos = [];
@@ -367,8 +437,9 @@ export function buildWorld(map, scene) {
         }
         prev = [x, y];
       }
-      for (let s = 3 + fr() * 4; s < len - 2; s += 7 + fr() * 9) {
-        const sd = fr() < 0.5 ? 1 : -1, o = hw - 0.55;
+      const narrow = rd.w < 7, bikeSide = Math.floor(rd.pts[0][0]) & 1 ? 1 : -1;
+      for (let s = 3 + fr() * 4; s < len - 2; s += narrow ? 2.4 + fr() * 3.2 : 7 + fr() * 9) {
+        const sd = narrow && fr() < 0.75 ? bikeSide : fr() < 0.5 ? 1 : -1, o = hw - 0.55;
         const x = p[0] + ux * s - uy * o * sd, y = p[1] + uy * s + ux * o * sd;
         const th = Math.atan2(uy, ux) + (fr() < 0.5 ? 0 : Math.PI);
         const cs = corners(x, y, th, 2.0, 0.8);
@@ -391,12 +462,31 @@ export function buildWorld(map, scene) {
   world.noPoleRoads = noPole;
   world.poles = poles; world.wires = wires; world.crossWires = cross;
   if (poles.length) {
-    const { post: pg, arm: armG } = poleGeometry();
-    const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: POLE_COLORS.post }), poles.length);
-    const arm = new THREE.InstancedMesh(armG, new THREE.MeshLambertMaterial({ color: POLE_COLORS.arm }), poles.length);
+    const { post: pg, arm: armG, lamp: lampG, head: headG, box: boxG } = poleGeometry();
+    const pm = new THREE.InstancedMesh(pg, weather(new THREE.MeshStandardMaterial({ color: POLE_COLORS.post, roughness: 0.95 }), { grain: 0.45, patch: 0.2, scale: 2, stretch: 0.08, grime: 0.2 }), poles.length);
+    const arm = new THREE.InstancedMesh(armG, weather(new THREE.MeshStandardMaterial({ color: POLE_COLORS.arm, roughness: 0.45, metalness: 0.8 }), { grain: 0.15, patch: 0.2, scale: 3 }), poles.length);
     poles.forEach(([x, y], i) => { const m = new THREE.Matrix4().makeTranslation(x, 0, -y); pm.setMatrixAt(i, m); arm.setMatrixAt(i, m); });
     pm.castShadow = true;
     scene.add(pm, arm);
+    // street-light arms (pointing at the road) and meter boxes on some poles
+    const lampIdx = [], boxIdx = [];
+    poles.forEach((_, i) => { if (i % 3 === 0) lampIdx.push(i); if (i % 4 === 1) boxIdx.push(i); });
+    const faceRoad = ([x, y]) => {
+      let best = 0, bc = Infinity;
+      for (let a = 0; a < 8; a++) { const an = (a / 8) * Math.PI * 2, c = clearance(x + Math.cos(an) * 3, y + Math.sin(an) * 3); if (c < bc) { bc = c; best = an; } }
+      return best;
+    };
+    const metal = () => new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.5, metalness: 0.8 });
+    const lampM = new THREE.InstancedMesh(lampG, metal(), lampIdx.length);
+    const headM = new THREE.InstancedMesh(headG, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.1) }), lampIdx.length);
+    const boxM = new THREE.InstancedMesh(boxG, new THREE.MeshStandardMaterial({ color: '#8e9396', roughness: 0.6, metalness: 0.4 }), boxIdx.length);
+    const place = (mesh, list, k) => list.forEach((pi, j) => {
+      const [x, y] = poles[pi], an = faceRoad(poles[pi]), m = new THREE.Matrix4().makeRotationY(an).setPosition(x, 0, -y);
+      mesh.setMatrixAt(j, m);
+    });
+    place(lampM, lampIdx); place(headM, lampIdx); place(boxM, boxIdx);
+    lampM.castShadow = boxM.castShadow = true;
+    scene.add(lampM, headM, boxM);
     const lp = [];
     const span = (a, b, h0, ox, oy, sag) => {
       let px = a[0] + ox, py = a[1] + oy, pz = h0;

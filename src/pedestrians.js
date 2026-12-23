@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { weather } from './graphics.js';
 import { rng } from './world.js';
 import { pedestrianGeometry } from './assets/pedestrian.js';
 import { SHIRTS, PANTS, HAIR, SKIN } from './assets/palettes.js';
@@ -28,7 +29,7 @@ export class Pedestrians {
     this.extras = extras;
     const cap = count + EXTRA_MAX;
     const { torso, head, hair, leg, shoe, arm, hand } = pedestrianGeometry();
-    const mat = () => new THREE.MeshLambertMaterial();
+    const mat = () => weather(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { grain: 0.3, patch: 0.1, scale: 5 });
     this.parts = {
       torso: new THREE.InstancedMesh(torso, mat(), cap),
       head: new THREE.InstancedMesh(head, mat(), cap),

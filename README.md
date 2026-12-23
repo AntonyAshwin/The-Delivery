@@ -58,3 +58,10 @@ Run `npm run dev` and open `/preview.html` to look at any asset on its own (drag
 ## Data
 
 Map data © OpenStreetMap contributors (ODbL).
+
+## Graphics
+
+PBR materials with clear-coat car paint, procedural grain/grime on buildings, roads and ground (`weather()` in `src/graphics.js`), a sky environment map for reflections, ACES tone mapping, soft shadows and bloom. The **HIGH/MEDIUM/LOW** button at the top cycles quality (saved in the browser; mobile defaults to LOW).
+
+## Street details
+Facades include iron grilles, arched gates, balconies with corrugated awnings, flex boards and exterior stairs (`src/assets/building.js`). Side streets are concrete with a tiled pavement strip; roads have potholes and patches. Poles carry street-light arms and meter boxes, some trees are coconut palms, and some bikes carry 2 or 3 riders.

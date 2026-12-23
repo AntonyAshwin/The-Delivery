@@ -3,7 +3,7 @@ import { AMBER, CHROME, BLACK } from './detail.js';
 import { col, tint, limb, Parts, HEAD, TAIL } from '../geo.js';
 
 export function bikeShape(o) {
-  const { wb, rider = true } = o, t = new Parts();
+  const { wb, rider = true, pillion = 0 } = o, t = new Parts();
   const metal = col('#1c1c1e'), shirt = col('#3b6fa0'), pants = col('#2f3340'), skin = col('#b9825a'), helmet = col('#d9d4c8');
   t.db(0.6, 0.28, 0.24, -0.05, 0.45, 0, metal); // engine
   t.pb(0.55, 0.2, 0.26, 0.28, 0.82, 0); // tank
@@ -46,6 +46,22 @@ export function bikeShape(o) {
     t.d(tint(new THREE.IcosahedronGeometry(0.06, 0).translate(0.58, 1.05, s * 0.29), skin)); // hand
     t.d(limb([-0.25, 0.88, s * 0.14], [0.22, 0.78, s * 0.2], 0.14, pants)); // thigh
     t.d(limb([0.22, 0.78, s * 0.2], [0.05, 0.36, s * 0.2], 0.11, pants)); // shin
+  }
+  if (rider && pillion >= 1) { // passenger on the rear seat, sitting upright behind the rider
+    const top = col('#c4527a'), hair = col('#2a1d16');
+    t.d(tint(new THREE.BoxGeometry(0.24, 0.55, 0.34).rotateZ(-0.08).translate(-0.58, 1.2, 0), top));
+    t.d(tint(new THREE.IcosahedronGeometry(0.15, 1).translate(-0.56, 1.6, 0), skin));
+    t.d(tint(new THREE.IcosahedronGeometry(0.155, 1).translate(-0.6, 1.62, 0), hair));
+    for (const s of [1, -1]) {
+      t.d(limb([-0.62, 0.86, s * 0.16], [-0.2, 0.8, s * 0.22], 0.13, pants));
+      t.d(limb([-0.2, 0.8, s * 0.22], [-0.3, 0.36, s * 0.2], 0.1, pants));
+      t.d(limb([-0.58, 1.4, s * 0.17], [-0.42, 1.1, s * 0.2], 0.08, top));
+    }
+  }
+  if (rider && pillion >= 2) { // child standing in front of the rider
+    t.d(tint(new THREE.BoxGeometry(0.18, 0.36, 0.24).translate(0.22, 1.12, 0), col('#f0c040')));
+    t.d(tint(new THREE.IcosahedronGeometry(0.11, 1).translate(0.22, 1.42, 0), skin));
+    for (const s of [1, -1]) t.d(limb([0.2, 0.96, s * 0.1], [0.34, 0.7, s * 0.12], 0.07, pants));
   }
   t.wheel(wb / 2, 0, 0.3, 0.12, true).wheel(-wb / 2, 0, 0.3, 0.12);
   return t;

@@ -1,7 +1,9 @@
 // Colour palettes for every asset. Edit here to restyle the city.
 // Bengaluru neighbourhoods seen from above: grey / terracotta / pastel
 export const ROOFS = ['#9a9a95', '#8a8a86', '#a8a49b', '#b5573b', '#a65c42', '#d6d1c4', '#7e8a92', '#5f86ad', '#a2674a', '#c9c3b2', '#6f8f6a'];
-export const WALLS = ['#e8e0cf', '#d9c9a8', '#cfd8d9', '#e6c7b8', '#f0ebe0', '#c9b08a', '#b9c7b0', '#d8d0c8', '#e2d2a0', '#f3efe6', '#f3efe6', '#f2e3a6', '#efc9c4', '#c9dfc2', '#bcd3e6', '#e8c9a0', '#f0dfa8'];
+export const WALLS = ['#e8e0cf', '#d9c9a8', '#cfd8d9', '#e6c7b8', '#f0ebe0', '#c9b08a', '#b9c7b0', '#d8d0c8', '#e2d2a0', '#f3efe6', '#f3efe6', '#f2e3a6', '#efc9c4', '#c9dfc2', '#bcd3e6', '#e8c9a0', '#f0dfa8',
+  // bold painted houses
+  '#3f9a6a', '#2f9a78', '#4fa3d9', '#3c7fb8', '#e8a23a', '#d9588a', '#7fc4a0', '#f2d14a', '#9ccf5a', '#e07a5f', '#8e6bbf', '#58b7c9'];
 export const ACCENTS = ['#e0703f', '#d9604f', '#8a2f2a', '#6e9b3a', '#b8442f', '#e0703f', '#5a6a8a'];
 export const CAR_COLORS = ['#f2f2f0', '#f2f2f0', '#f2f2f0', '#c9ccd1', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c'];
 

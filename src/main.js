@@ -3,6 +3,7 @@ import { buildWorld, CarSet, rng } from './world.js';
 import { Traffic, trafficTypes } from './traffic.js';
 import { Pedestrians } from './pedestrians.js';
 import { VEHICLES, VEHICLE_BY_ID, makeVehicleModel } from './vehicles.js';
+import { setupEnvironment, createPipeline, quality, QUALITY } from './graphics.js';
 import { createCar, stepCar, corners, obbOverlap } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,11 +11,10 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#cdd9e0');
-scene.add(new THREE.HemisphereLight('#ffffff', '#8a8068', 1.0));
+setupEnvironment(renderer, scene);
+scene.add(new THREE.HemisphereLight('#ffffff', '#8a8068', 0.55));
 const sun = new THREE.DirectionalLight('#fff3dc', 1.9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -24,6 +24,10 @@ scene.add(sun, sun.target);
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 700);
 const tpCam = new THREE.PerspectiveCamera(62, 1, 0.3, 900); // third-person view behind the car
+const pipeline = createPipeline(renderer, scene, camera, sun);
+const qBtn = $('qBtn');
+qBtn.onclick = () => { quality.value = QUALITY[(QUALITY.indexOf(quality.value) + 1) % 3]; localStorage.setItem('quality', quality.value); qBtn.textContent = quality.value.toUpperCase(); pipeline.apply(); };
+qBtn.textContent = quality.value.toUpperCase();
 let zoom = 1;
 // camera orbit: az = horizontal angle, el = tilt above the ground (radians)
 const view = { az: Math.PI / 4, el: 0.74 };
@@ -41,7 +45,7 @@ for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () 
 canvas.addEventListener('dblclick', () => { view.az = Math.PI / 4; view.el = 0.74; });
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false);
+  pipeline.resize();
   const hh = 34 / zoom, ww = hh * (w / h);
   Object.assign(camera, { left: -ww, right: ww, top: hh, bottom: -hh });
   camera.updateProjectionMatrix();
@@ -411,7 +415,7 @@ function frame(now) {
   const active = mode === 'third' ? tpCam : camera;
   sun.target.position.copy(camTarget);
   sun.position.copy(camTarget).add(tmp.set(-60, 110, 50));
-  renderer.render(scene, active);
+  pipeline.render(active);
 
   // HUD
   const d = Math.hypot(car.x - mission.gx, car.y - mission.gy);
@@ -437,6 +441,7 @@ const tpLook = new THREE.Vector3();
   if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT, traffic.drivers);
   prerenderMap(map);
   buildLabels(map);
+  pipeline.apply();
   resize();
   newMission();
   console.log('world', world.stats);

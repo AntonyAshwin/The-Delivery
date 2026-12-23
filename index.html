@@ -8,6 +8,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3f1; font-family: -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
   canvas#gl { display: block; width: 100vw; height: 100vh; }
   .hud { position: fixed; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #qBtn { position: fixed; left: 12px; bottom: 34px; z-index: 50; padding: 4px 10px; border: 0; border-radius: 12px; background: #0005; color: #fffd; font: 700 11px system-ui; cursor: pointer; backdrop-filter: blur(4px); }
   #camBox { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; }
   #camBox button { width: 34px; height: 34px; padding: 6px; border: 0; border-radius: 50%; background: #0005; cursor: pointer; backdrop-filter: blur(4px); }
   #camBox svg { width: 100%; height: 100%; fill: none; stroke: #fff9; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
@@ -46,6 +47,7 @@
 <div class="hud" id="stats"></div>
 <div class="hud" id="arrow"><span id="arr">➤</span><div id="dist"></div></div>
 <div class="hud" id="camBox"><button data-m="iso" title="Isometric (C)" aria-label="Isometric (C)"><svg viewBox="0 0 24 24"><path d="M12 3l9 5v8l-9 5-9-5V8z M12 12l9-4 M12 12v9 M12 12L3 8"/></svg></button><button data-m="chase" title="Chase (C)" aria-label="Chase (C)"><svg viewBox="0 0 24 24"><rect x="7" y="9" width="10" height="9" rx="2"/><path d="M12 3v3 M9 5l3-3 3 3"/></svg></button><button data-m="third" title="Third person (C)" aria-label="Third person (C)"><svg viewBox="0 0 24 24"><path d="M3 20L9 6h6l6 14 M12 6v14"/></svg></button></div>
+<button id="qBtn" title="Graphics quality" aria-label="Graphics quality">HIGH</button>
 <div id="touch">
   <div class="grp"><div class="t" id="tl">◀</div><div class="t" id="tr">▶</div></div>
   <div class="grp"><div class="t" id="tb">▼</div><div class="t" id="tg">▲</div></div>
