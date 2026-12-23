@@ -75,12 +75,21 @@ export function pickWeighted(rand, key) {
   return list[list.length - 1];
 }
 
+// alloy rim and hub on both faces of a wheel
+const RIM = col('#aeb2b8'), HUB = col('#4a4d52');
+const rimGeos = (w) => [
+  tint(new THREE.CylinderGeometry(w.r * 0.62, w.r * 0.62, w.w + 0.05, 10).rotateX(Math.PI / 2).translate(w.x, w.r, w.z), RIM),
+  tint(new THREE.CylinderGeometry(w.r * 0.2, w.r * 0.2, w.w + 0.09, 8).rotateX(Math.PI / 2).translate(w.x, w.r, w.z), HUB),
+];
 const cache = new Map();
 // merged geometries for one type: paint (takes the instance colour), dark (vertex colours: glass, lights, tyres), wheel defs
 export function vehicleGeometry(v) {
   if (cache.has(v.id)) return cache.get(v.id);
   const t = v.shape();
-  const wheelGeos = t.wheels.map((w) => tint(new THREE.CylinderGeometry(w.r, w.r, w.w, 10).rotateX(Math.PI / 2).translate(w.x, w.r, w.z), RUBBER));
+  const wheelGeos = t.wheels.flatMap((w) => [
+    tint(new THREE.CylinderGeometry(w.r, w.r, w.w, 10).rotateX(Math.PI / 2).translate(w.x, w.r, w.z), RUBBER),
+    ...rimGeos(w),
+  ]);
   const out = {
     paint: mergeGeometries(t.paint),
     dark: mergeGeometries([...t.dark, ...wheelGeos]),
@@ -103,13 +112,15 @@ export function makeVehicleModel(v, colorHex, withXray = true) {
   const parts = [paint, dark].filter(Boolean);
   parts.forEach((m) => { m.castShadow = true; g.add(m); });
   const wheelMat = new THREE.MeshLambertMaterial({ color: RUBBER });
+  const rimMat = new THREE.MeshLambertMaterial({ color: RIM }), hubMat = new THREE.MeshLambertMaterial({ color: HUB });
   // visible car pixels write stencil 1; the x-ray only draws where the car is hidden behind something
-  for (const m of [paint, dark, { material: wheelMat }]) if (m) Object.assign(m.material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  for (const m of [paint, dark, { material: wheelMat }, { material: rimMat }, { material: hubMat }]) if (m) Object.assign(m.material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
   const pivots = [];
   for (const w of geo.wheels) {
     const piv = new THREE.Group();
     piv.position.set(w.x, w.r, w.z);
     piv.add(new THREE.Mesh(new THREE.CylinderGeometry(w.r, w.r, w.w, 12).rotateX(Math.PI / 2), wheelMat));
+    for (const [rr, ww, mt] of [[0.62, 0.05, rimMat], [0.2, 0.09, hubMat]]) piv.add(new THREE.Mesh(new THREE.CylinderGeometry(w.r * rr, w.r * rr, w.w + ww, 10).rotateX(Math.PI / 2), mt));
     g.add(piv);
     if (w.front) pivots.push(piv);
   }

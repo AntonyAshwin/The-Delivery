@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AMBER, CHROME, BLACK } from './detail.js';
 import { col, tint, limb, Parts, HEAD, TAIL } from '../geo.js';
 
 export function bikeShape(o) {
@@ -26,6 +27,15 @@ export function bikeShape(o) {
   t.db(0.7, 0.03, 0.04, -0.3, 0.3, -0.12, metal); // chain guard
   t.db(0.03, 0.2, 0.2, wb / 2, 0.3, 0.07, col('#8a8d92')); // front brake disc
   t.d(limb([-0.1, 0.4, 0.14], [0.0, 0.06, 0.3], 0.03, metal)); // kickstand
+  // indicators, instrument cluster, grab rail, rear shocks, engine fins, side panel
+  for (const s of [1, -1]) {
+    t.db(0.05, 0.05, 0.05, 0.62, 0.98, s * 0.33, AMBER).db(0.05, 0.05, 0.05, -0.86, 0.72, s * 0.14, AMBER);
+    t.d(limb([-0.55, 0.78, s * 0.12], [-0.4, 0.38, s * 0.12], 0.04, CHROME)); // shock absorber
+    t.pb(0.32, 0.2, 0.05, -0.12, 0.62, s * 0.14); // side panel
+    for (let i = 0; i < 3; i++) t.db(0.5, 0.015, 0.03, -0.05, 0.38 + i * 0.045, s * 0.13, BLACK);
+  }
+  t.db(0.08, 0.07, 0.12, 0.5, 1.1, 0, BLACK);
+  t.d(limb([-0.3, 0.84, 0.0], [-0.78, 0.84, 0.0], 0.035, CHROME));
   if (rider) {
     // rider: torso leaning forward, arms to the grips, thighs and shins to the footrests
     t.d(tint(new THREE.BoxGeometry(0.28, 0.58, 0.36).rotateZ(-0.35).translate(-0.12, 1.2, 0), shirt));
