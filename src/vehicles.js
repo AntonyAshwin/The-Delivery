@@ -11,6 +11,23 @@ import { truckShape } from './assets/vehicles/truck.js';
 import { autoShape } from './assets/vehicles/auto.js';
 import { bikeShape } from './assets/vehicles/bike.js';
 
+// Number plates, front and back: commercial vehicles (taxi, auto, tempo, bus, pickup, ambulance) carry yellow plates, private ones white; text is black.
+const COMMERCIAL = new Set(['taxi', 'auto', 'tempo', 'bus', 'truck', 'ambulance']);
+const PLATE_AT = { // [front x, rear x, front y, rear y, width]
+  auto: [1.03, -1.32, 0.7, 0.62, 0.34], bike: [0.9, null, 0.62, 0, 0.18], parkedbike: [0.9, null, 0.62, 0, 0.18],
+  bus: [null, null, 0.5, 0.5, 0.5], truck: [null, null, 0.45, 0.85, 0.5], van: [null, null, 0.35, 0.35, 0.5], tempo: [null, null, 0.35, 0.35, 0.5], ambulance: [null, null, 0.35, 0.35, 0.5],
+};
+function addPlates(t, v) {
+  const [fx, rx, fy, ry, w] = PLATE_AT[v.id] || [null, null, 0.38, 0.38, 0.5];
+  const plate = col(COMMERCIAL.has(v.id) ? '#f2c200' : '#f4f4ee'), ink = col('#111111');
+  const side = (x, y, dir) => {
+    t.db(0.03, w * 0.28, w, x, y, 0, plate);
+    t.db(0.012, w * 0.14, w * 0.78, x + dir * 0.02, y, 0, ink);
+  };
+  side(fx ?? v.L / 2 + 0.01, fy, 1);
+  if (v.id !== 'bike' && v.id !== 'parkedbike') side(rx ?? -v.L / 2 - 0.01, ry, -1);
+}
+
 // ---------- catalogue ----------
 // mass kg, power kW, maxSteer rad, wb wheelbase m, speed = AI cruise factor, w = traffic / parked weight
 const mk = (id, name, o) => ({ id, name, ...o });
@@ -30,9 +47,10 @@ export const VEHICLES = [
   mk('bike', 'Motorcycle', { L: 1.9, W: 0.7, H: 1.7, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1.05, wTraffic: 0.1, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3 }) }),
   // parked two-wheelers along the kerb: same model, no rider
   mk('parkedbike', 'Parked Motorcycle', { playable: false, L: 1.9, W: 0.7, H: 1.35, mass: 160, power: 9, wb: 1.3, maxSteer: 0.55, speed: 1, wTraffic: 0, wParked: 0, colors: ['#1d1f22', '#a82a2a', '#2f4e86', '#c9ccd1', '#6b6f76', '#e9b42c'], shape: () => bikeShape({ wb: 1.3, rider: false }) }),
-  mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#e9b42c'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
+  mk('taxi', 'Taxi', { L: 4.0, W: 1.7, H: 1.55, mass: 1050, power: 66, wb: 2.45, maxSteer: 0.58, speed: 1.0, wTraffic: 0.03, wParked: 0.03, colors: ['#f2f2f0'], shape: () => { const t = carShape({ L: 4.0, W: 1.7, H: 1.5, belt: 0.95, cab: [-0.95, -0.75, 0.35, 0.95], wb: 2.45, r: 0.3 }); t.db(0.4, 0.14, 0.2, -0.2, 1.57, 0, col('#e8e8e0')); return t; } }),
   mk('ambulance', 'Ambulance', { L: 5.2, W: 1.9, H: 2.3, mass: 2500, power: 90, wb: 3.2, maxSteer: 0.5, speed: 1.0, wTraffic: 0.005, wParked: 0.003, colors: ['#f2f2f0'], shape: () => { const t = vanShape({ L: 5.2, W: 1.9, H: 2.3, belt: 1.0, cab: [-2.6, -2.55, 1.55, 2.15], wb: 3.2, r: 0.35 }); const red = col('#c0222a'); t.db(2.2, 0.14, 1.94, -0.6, 1.1, 0, red).db(0.3, 0.14, 0.5, 0.2, 2.37, 0, red); return t; } }),
 ];
+for (const v of VEHICLES) { const base = v.shape; v.shape = () => { const t = base(); addPlates(t, v); return t; }; }
 export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((v) => [v.id, v]));
 
 // physics derived from the shared base model, scaled by mass and power
