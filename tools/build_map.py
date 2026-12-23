@@ -1,8 +1,10 @@
 """Convert raw Overpass JSON (tools/osm.json) into a compact, meter-based map (public/map.json).
 Local frame: x = east (m), y = north (m), origin at the chosen center."""
 import json, math, os
+from env import load_env
 
-LAT0, LON0 = 13.017311, 77.685985
+CFG = load_env()
+LAT0, LON0 = CFG['MAP_LAT'], CFG['MAP_LON']
 MX = 111320 * math.cos(math.radians(LAT0))
 MY = 110574
 
@@ -15,7 +17,7 @@ ROAD_W = {  # full carriageway width in meters
 }
 
 d = json.load(open(os.path.join(os.path.dirname(__file__), 'osm.json')))
-out = {'center': [LAT0, LON0], 'roads': [], 'buildings': [], 'green': [], 'parking': []}
+out = {'center': [LAT0, LON0], 'radius': CFG['MAP_RADIUS'], 'roads': [], 'buildings': [], 'green': [], 'parking': []}
 
 for e in d['elements']:
     t = e.get('tags', {})

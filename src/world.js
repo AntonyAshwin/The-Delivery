@@ -211,7 +211,8 @@ export function buildWorld(map, scene) {
   }
 
   // ---------- ground + green areas ----------
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3a98f' }));
+  const groundSize = Math.max(4000, (map.radius || 800) * 5);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundSize, groundSize).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3a98f' }));
   ground.receiveShadow = true;
   scene.add(ground);
   const GREEN = { wood: '#4a7d3c', forest: '#4a7d3c', scrub: '#7b9150', grass: '#79a24b', recreation_ground: '#8fb35c', park: '#79a24b', garden: '#6f9a46', playground: '#a9a07f' };
@@ -356,7 +357,7 @@ export function buildWorld(map, scene) {
         }
     }
   }
-  const R = 820;
+  const R = (map.radius || 800) + 20;
   for (let i = 0; i < 9000; i++) {
     const a = tr() * Math.PI * 2, d = Math.sqrt(tr()) * R;
     const x = Math.cos(a) * d, y = Math.sin(a) * d;

@@ -88,6 +88,9 @@ goalGroup.add(ring, beam);
 scene.add(goalGroup);
 
 // ---------- state ----------
+const ENV = import.meta.env;
+const num = (v, d) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
+const TRAFFIC_COUNT = num(ENV.VITE_TRAFFIC_COUNT, 550), MISSION_MIN = num(ENV.VITE_MISSION_MIN, 250), MISSION_MAX = num(ENV.VITE_MISSION_MAX, 500);
 let world, traffic, mission, car, state = 'loading', t0 = 0, elapsed = 0;
 const input = { throttle: 0, steer: 0, handbrake: false };
 const keys = new Set();
@@ -112,12 +115,12 @@ function showOverlay(title, text, buttons) {
 }
 
 function pickMission(rand) {
-  const cands = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length && Math.hypot(n.x, n.y) < 500);
+  const cands = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length && Math.hypot(n.x, n.y) < MISSION_MAX);
   for (let tries = 0; tries < 400; tries++) {
     const s = cands[Math.floor(rand() * cands.length)];
     const e = s.out[Math.floor(rand() * s.out.length)];
     if (e.len < 14) continue;
-    const dist = 250 + rand() * 250;
+    const dist = MISSION_MIN + rand() * (MISSION_MAX - MISSION_MIN);
     const gs = cands.filter((n) => Math.abs(Math.hypot(n.x - s.x, n.y - s.y) - dist) < 60);
     if (!gs.length) continue;
     const goal = gs[Math.floor(rand() * gs.length)];
@@ -305,8 +308,8 @@ function frame(now) {
   const map = await (await fetch('/map.json')).json();
   await new Promise((r) => setTimeout(r, 30));
   world = buildWorld(map, scene);
-  const trafficSet = new CarSet(scene, 550, ['#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c', '#f2f2f0'], rng(3));
-  traffic = new Traffic(world, 550, trafficSet);
+  const trafficSet = new CarSet(scene, TRAFFIC_COUNT, ['#f2f2f0', '#c9ccd1', '#6b6f76', '#1d1f22', '#a82a2a', '#2f4e86', '#cdbfa0', '#e9b42c', '#f2f2f0'], rng(3));
+  traffic = new Traffic(world, TRAFFIC_COUNT, trafficSet);
   prerenderMap(map);
   resize();
   newMission();

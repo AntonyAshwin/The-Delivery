@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "map": "python3 tools/build_map.py"
+    "map:fetch": "python3 tools/fetch_osm.py",
+    "map:build": "python3 tools/build_map.py",
+    "map": "python3 tools/fetch_osm.py && python3 tools/build_map.py"
   },
   "dependencies": {
     "three": "^0.188.0",
