@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildWorld, CarSet, rng } from './world.js';
 import { Traffic, trafficTypes } from './traffic.js';
 import { Pedestrians } from './pedestrians.js';
+import { Police } from './police.js';
 import { VEHICLES, VEHICLE_BY_ID, makeVehicleModel } from './vehicles.js';
 import { setupEnvironment, createPipeline, quality, QUALITY } from './graphics.js';
 import { createCar, stepCar, corners, obbOverlap } from './sim.js';
@@ -105,7 +106,7 @@ scene.add(goalGroup);
 const ENV = import.meta.env;
 const num = (v, d) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
 const TRAFFIC_COUNT = num(ENV.VITE_TRAFFIC_COUNT, 550), MISSION_MIN = num(ENV.VITE_MISSION_MIN, 250), MISSION_MAX = num(ENV.VITE_MISSION_MAX, 500), PED_COUNT = num(ENV.VITE_PEDESTRIAN_COUNT, 1500);
-let world, traffic, peds, mission, car, state = 'loading', t0 = 0, elapsed = 0;
+let world, traffic, peds, police, mission, car, state = 'loading', t0 = 0, elapsed = 0;
 const input = { throttle: 0, steer: 0, handbrake: false };
 const keys = new Set();
 const touch = { l: false, r: false, g: false, b: false };
@@ -204,6 +205,7 @@ function startMission(m) {
   car = createCar(m.sx, m.sy, m.th, playerVeh());
   traffic.clearArea(m.sx, m.sy, 45);
   if (peds) peds.clearArea(m.sx, m.sy, 20);
+  police.reset(); // the first police car arrives POLICE.interval seconds into the round
   goalGroup.position.set(m.gx, 0, -m.gy);
   state = 'ready';
   elapsed = 0;
@@ -344,6 +346,12 @@ function drawMini() {
   if (gd > lim) { gx *= lim / gd; gy *= lim / gd; }
   mctx.fillStyle = '#ffd23c'; mctx.strokeStyle = '#000'; mctx.lineWidth = 1.5;
   mctx.beginPath(); mctx.arc(gx, gy, 8, 0, 7); mctx.fill(); mctx.stroke();
+  for (const u of police.units) {
+    const px = u.car.x - car.x, py = -(u.car.y - car.y);
+    if (Math.hypot(px, py) > 160) continue;
+    mctx.fillStyle = police.tone(u);
+    mctx.beginPath(); mctx.arc(px, py, 6, 0, 7); mctx.fill(); mctx.stroke();
+  }
   mctx.rotate(-car.th);
   mctx.fillStyle = '#ff4a3d';
   mctx.beginPath(); mctx.moveTo(9, 0); mctx.lineTo(-6, 6); mctx.lineTo(-6, -6); mctx.closePath(); mctx.fill(); mctx.stroke();
@@ -357,6 +365,7 @@ function collide(x, y, th) {
   if (o.hitsRect(cs)) return 'parked car';
   if (o.hitsTree(th, x, y, car.L, car.W)) return 'tree';
   if (peds && peds.hit(x, y, th, car.L, car.W)) return 'pedestrian';
+  if (police.hits(cs, x, y)) return 'police car';
   for (const a of traffic.agents) {
     if (Math.abs(a.x - x) > 6 || Math.abs(a.y - y) > 6) continue;
     if (obbOverlap(cs, corners(a.x, a.y, a.th, a.car.L, a.car.W))) return 'moving car';
@@ -374,7 +383,8 @@ function frame(now) {
   if (state === 'loading') return;
 
   traffic.update(dt, car);
-  if (peds) peds.update(dt, [...traffic.cars, car], car);
+  police.update(dt, car, state === 'playing');
+  if (peds) peds.update(dt, [...traffic.cars, ...police.cars, car], car);
   if (state === 'playing') {
     readInput(dt);
     const prev = { x: car.x, y: car.y, th: car.th };
@@ -473,12 +483,13 @@ const tpLook = new THREE.Vector3();
   const types = trafficTypes(TRAFFIC_COUNT);
   traffic = new Traffic(world, types, new CarSet(scene, types));
   if (PED_COUNT > 0) peds = new Pedestrians(world, scene, PED_COUNT, traffic.drivers);
+  police = new Police(world, scene, traffic);
   prerenderMap(map);
   buildLabels(map);
   pipeline.apply();
   resize();
   newMission();
   console.log('world', world.stats);
-  window.__game = { world, traffic, peds, get car() { return car; }, get state() { return state; }, scene, camera, renderer };
+  window.__game = { world, traffic, peds, police, get car() { return car; }, get state() { return state; }, scene, camera, renderer };
   requestAnimationFrame(frame);
 })();

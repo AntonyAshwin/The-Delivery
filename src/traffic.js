@@ -23,6 +23,7 @@ export class Traffic {
     this.starts = world.nodes.filter((n) => n.comp === world.mainComp && n.out.length);
     this.agents = [];
     this.drivers = []; // drivers who left their cars to argue; rendered by Pedestrians
+    this.extra = []; // other AI cars (police): yielded to and never driven into
     this.grid = new Map();
     for (let i = 0; i < types.length; i++) {
       const veh = types[i].veh;
@@ -212,6 +213,12 @@ export class Traffic {
           if (l) for (const j of l) if (j !== i) look(ag[j].x, ag[j].y, j);
         }
         look(player.x, player.y, -1);
+        for (const o of this.extra) {
+          look(o.x, o.y, -1);
+          // police close behind in our lane: make way by slowing down so it can overtake
+          const ddx = o.x - c.x, ddy = o.y - c.y, fwd = ddx * cs + ddy * sn;
+          if (fwd < 0 && fwd > -25 && Math.abs(-ddx * sn + ddy * cs) < 2) target = Math.min(target, 3);
+        }
       }
 
       const inp = a.input;
@@ -237,16 +244,17 @@ export class Traffic {
 
       // cars never pass through each other: if a move would create an overlap, undo it and stay put
       const cornersNow = corners(c.x, c.y, c.th, c.L, c.W);
-      for (const j of this.near(c.x, c.y, nb)) {
-        if (j === i) continue;
-        const o = ag[j].car;
-        if (Math.hypot(o.x - c.x, o.y - c.y) > (c.L + o.L) / 2 + 0.5) continue;
+      const blocks = (o) => {
+        if (Math.hypot(o.x - c.x, o.y - c.y) > (c.L + o.L) / 2 + 0.5) return false;
         const oc = corners(o.x, o.y, o.th, o.L, o.W);
-        if (!obbOverlap(cornersNow, oc)) continue;
-        if (obbOverlap(corners(px, py, pth, c.L, c.W), oc)) continue; // already overlapping before: let it move apart
+        return obbOverlap(cornersNow, oc) && !obbOverlap(corners(px, py, pth, c.L, c.W), oc); // already overlapping before: let it move apart
+      };
+      let undo = false;
+      for (const j of this.near(c.x, c.y, nb)) if (j !== i && blocks(ag[j].car)) { undo = true; break; }
+      if (!undo) for (const o of this.extra) if (blocks(o)) { undo = true; break; }
+      if (undo) {
         c.x = px; c.y = py; c.th = pth;
         c.vx *= 0.1; c.vy = c.w = 0;
-        break;
       }
 
       a.x = c.x; a.y = c.y; a.th = c.th;
