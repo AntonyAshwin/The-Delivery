@@ -7,7 +7,7 @@ import { createCar, stepCar, corners, obbOverlap } from './sim.js';
 import { VEHICLE_BY_ID, makeVehicleModel, POLICE_BAR } from './vehicles.js';
 
 export const POLICE = {
-  interval: 15, // s between spawns
+  interval: Number(import.meta.env.VITE_POLICE_INTERVAL) || 15, // s between spawns
   max: 5, // units on the map at once; spawning another recalls the one farthest from the player
   correct: 0.6, // chance of taking the shortest road to the player at a junction
   vmax: 15, // m/s cruise

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link rel="preload" href="/map.json" as="fetch" crossorigin="anonymous" />
 <title>The Delivery</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3f1; font-family: -apple-system, system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -69,6 +70,12 @@
   body.wasted #wasted { display: flex; }
   #wasted h1 { margin: 0; font: 400 clamp(56px, 11vw, 120px) 'Pricedown', Impact, 'Arial Black', sans-serif; letter-spacing: .02em; color: #c8141c; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 0 4px 0 #000, 0 0 24px #000c; opacity: 0; transform: scale(1.25); animation: wastedIn .7s ease-out 1s forwards; }
   #wasted p { margin: 0; color: #fffc; font-size: 15px; text-shadow: 0 1px 3px #000; opacity: 0; animation: wastedIn .5s ease-out 1.8s forwards; }
+  /* delivery success screen: same camera push-in, green title */
+  body.delivered .hud, body.delivered #qBtn, body.delivered #touch { opacity: 0; pointer-events: none; transition: opacity .6s; }
+  #delivered { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; cursor: pointer; background: radial-gradient(ellipse at center, transparent 40%, #000a 100%); }
+  body.delivered #delivered { display: flex; }
+  #delivered h1 { margin: 0; font: 400 clamp(40px, 8vw, 90px) 'Pricedown', Impact, 'Arial Black', sans-serif; letter-spacing: .02em; color: #2ecc40; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 0 4px 0 #000, 0 0 24px #000c; opacity: 0; transform: scale(1.25); animation: wastedIn .7s ease-out 1s forwards; }
+  #delivered p { margin: 0; color: #fffc; font-size: 15px; text-shadow: 0 1px 3px #000; opacity: 0; animation: wastedIn .5s ease-out 1.8s forwards; }
   @keyframes wastedIn { to { opacity: 1; transform: none; } }
   #attr { position: fixed; bottom: 4px; left: 8px; font-size: 10px; color: #fff; opacity: .7; text-shadow: 0 1px 2px #000; pointer-events: none; }
 </style>
@@ -86,6 +93,7 @@
 </div>
 <div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><button id="prev" class="arr">‹</button><div class="card"><canvas id="pv" width="440" height="260"></canvas><div id="vname"></div><div id="vsub">← → to choose</div></div><button id="next" class="arr">›</button></div><div class="btns"></div><div id="hint"></div></div>
 <div id="wasted"><h1>Crashed</h1><p>Press any key or tap to continue</p></div>
+<div id="delivered"><h1>You made it! Wooohoo !!</h1><p></p></div>
 <div id="attr">Map data © OpenStreetMap contributors (ODbL)</div>
 <script type="module" src="/src/main.js"></script>
 </body>

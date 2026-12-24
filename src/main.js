@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWorld, CarSet, rng } from './world.js';
+import { buildWorld, CarSet } from './world.js';
 import { Traffic, trafficTypes } from './traffic.js';
 import { Pedestrians } from './pedestrians.js';
 import { Police } from './police.js';
@@ -191,16 +191,26 @@ function pickMission(rand) {
 }
 
 let crashAt = 0;
-function showCrash() {
+function showCrash(hit) {
   crashAt = performance.now();
+  document.querySelector('#wasted h1').textContent = hit === 'police car' ? 'Busted' : 'Crashed';
   overlay.classList.add('hidden');
   document.body.classList.add('wasted');
 }
+let wonAt = 0;
+function showWon(elapsed) {
+  wonAt = performance.now();
+  document.querySelector('#delivered p').textContent = `Time: ${elapsed.toFixed(1)} s — Press any key or tap to continue`;
+  overlay.classList.add('hidden');
+  document.body.classList.add('delivered');
+}
 // any key / click / tap after the title has appeared goes back to the start screen
 const crashSkippable = (e) => state === 'crashed' && !e.repeat && performance.now() - crashAt > 900;
+const wonSkippable = (e) => state === 'won' && !e.repeat && performance.now() - wonAt > 900;
 
 function startMission(m) {
   document.body.classList.remove('wasted');
+  document.body.classList.remove('delivered');
   mission = m;
   car = createCar(m.sx, m.sy, m.th, playerVeh());
   traffic.clearArea(m.sx, m.sy, 45);
@@ -232,14 +242,13 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (state === 'crashed') { if (crashSkippable(e)) newMission(); return; }
+  if (state === 'won') { if (wonSkippable(e)) newMission(); return; }
   if (state === 'ready' && e.code === 'ArrowLeft') chooseVehicle(-1);
   else if (state === 'ready' && e.code === 'ArrowRight') chooseVehicle(1);
   else if (state === 'ready' && !e.repeat && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
-  else if (e.code === 'Space' && state === 'won' && !e.repeat && performance.now() - overlayAt > 400) newMission(); // the delay stops a handbrake press from skipping the result
   else if (e.code === 'KeyR' || e.code === 'KeyN') newMission();
-  else if (e.code === 'Enter' && state === 'won') newMission();
 });
-addEventListener('pointerdown', (e) => { if (crashSkippable(e)) newMission(); });
+addEventListener('pointerdown', (e) => { if (crashSkippable(e)) newMission(); else if (wonSkippable(e)) newMission(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
@@ -404,10 +413,10 @@ function frame(now) {
     if (hit) {
       state = 'crashed';
       window.__lastHit = { hit, x: car.x, y: car.y, th: car.th, vx: car.vx };
-      showCrash();
+      showCrash(hit);
     } else if (Math.hypot(car.x - mission.gx, car.y - mission.gy) < 5) {
       state = 'won';
-      showOverlay('🏁 You made it!', `Time: ${elapsed.toFixed(1)} s`, [['Next delivery', newMission]]);
+      showWon(elapsed);
     }
   }
 
@@ -454,8 +463,9 @@ function frame(now) {
     tpCam.lookAt(tpLook);
   }
   const active = mode === 'third' ? tpCam : camera;
-  // slow push-in on the wreck while crashed
-  const cz = state === 'crashed' ? 1 + 0.8 * (1 - Math.exp(-(now - crashAt) / 1800)) : 1;
+  // slow push-in on the wreck while crashed or delivered
+  const endAt = state === 'crashed' ? crashAt : wonAt;
+  const cz = (state === 'crashed' || state === 'won') ? 1 + 0.8 * (1 - Math.exp(-(now - endAt) / 1800)) : 1;
   for (const c of [camera, tpCam]) if (c.zoom !== cz) { c.zoom = cz; c.updateProjectionMatrix(); }
   sun.target.position.copy(camTarget);
   sun.position.copy(camTarget).add(tmp.set(-60, 110, 50));
