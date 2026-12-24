@@ -305,26 +305,6 @@ function buildLabels(map) {
   streetLabels = [...best.values()];
   places = map.places || [];
 }
-function nearestStreet() {
-  let best = null, bd = 1e9;
-  for (const r of world.map.roads) {
-    if (!r.name) continue;
-    for (let i = 0; i < r.pts.length; i += 2) {
-      const d = Math.hypot(r.pts[i][0] - car.x, r.pts[i][1] - car.y);
-      if (d < bd) { bd = d; best = r.name; }
-    }
-  }
-  return bd < 40 ? best : '';
-}
-function nearestPlace() {
-  let best = '', bd = 1e9;
-  for (const p of places) {
-    const d = Math.hypot(p.p[0] - car.x, p.p[1] - car.y);
-    if (d < bd) { bd = d; best = p.name; }
-  }
-  return best;
-}
-let locT = 0, loc = '';
 function drawLabels(sc) {
   mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.lineJoin = 'round';
   const text = (t, x, y, px, col) => {
@@ -473,8 +453,6 @@ function frame(now) {
 
   // HUD
   const d = Math.hypot(car.x - mission.gx, car.y - mission.gy);
-  if ((locT -= 1) < 0) { locT = 20; loc = [nearestStreet(), nearestPlace()].filter(Boolean).join(' · '); }
-  $('stats').textContent = loc ? '📍 ' + loc : '';
   $('dist').textContent = `${d.toFixed(0)} m`;
   const p = new THREE.Vector3(mission.gx, 0, -mission.gy).project(active);
   const q = new THREE.Vector3(car.x, 0, -car.y).project(active);
