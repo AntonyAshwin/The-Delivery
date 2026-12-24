@@ -37,7 +37,11 @@ Buildings, roads, trees, parked vehicles, poles and overhead wires are all gener
 
 ## Controls
 
-W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **Space** on the result screen starts a new random route · **View** selector (or **C**) switches between the isometric camera, a chase camera and a third-person view behind the car.
+W/↑ gas · S/↓ brake & reverse · A D/←→ steer · Space handbrake · drag or Q/E rotate camera · F/V tilt · scroll zoom · double-click resets the camera · **View** selector (or **C**) switches between the isometric camera, a chase camera and a third-person view behind the car.
+
+On phones and tablets, transparent arrow keys appear at the bottom of the screen in the keyboard layout (▲ on top, ◀ ▼ ▶ below); swipe the map to rotate the camera and pinch to zoom. The start screen shows the instructions for the current device.
+
+Every round (after a crash, a delivery, **R** or **N**) starts a new random route. After a crash, any key, click or tap returns to the vehicle picker.
 
 ## Assets
 

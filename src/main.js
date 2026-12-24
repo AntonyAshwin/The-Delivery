@@ -32,28 +32,49 @@ let zoom = 1;
 // camera orbit: az = horizontal angle, el = tilt above the ground (radians)
 const view = { az: Math.PI / 4, el: 0.74 };
 const clampEl = () => (view.el = Math.max(0.35, Math.min(1.5, view.el)));
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+// one pointer (mouse drag / finger swipe) orbits the camera, two fingers pinch-zoom
+const ptrs = new Map();
+let pinch = 0;
+canvas.addEventListener('pointerdown', (e) => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); pinch = 0; });
 canvas.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  view.az -= (e.clientX - drag.x) * 0.008;
-  view.el += (e.clientY - drag.y) * 0.006;
-  clampEl();
-  drag = { x: e.clientX, y: e.clientY };
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  if (ptrs.size === 1) {
+    view.az -= (e.clientX - p.x) * 0.008;
+    view.el += (e.clientY - p.y) * 0.006;
+    clampEl();
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) setZoom(zoom * (d / pinch));
+    pinch = d;
+  }
 });
-for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => (drag = null));
+for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, (e) => { ptrs.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('dblclick', () => { view.az = Math.PI / 4; view.el = 0.74; });
-function resize() {
+function fitCams() {
   const w = innerWidth, h = innerHeight;
-  pipeline.resize();
   const hh = 34 / zoom, ww = hh * (w / h);
   Object.assign(camera, { left: -ww, right: ww, top: hh, bottom: -hh });
   camera.updateProjectionMatrix();
   tpCam.aspect = w / h;
   tpCam.updateProjectionMatrix();
 }
+function resize() { pipeline.resize(); fitCams(); }
+const setZoom = (z) => { zoom = Math.max(0.5, Math.min(2.5, z)); fitCams(); };
 addEventListener('resize', resize);
-addEventListener('wheel', (e) => { zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); resize(); }, { passive: true });
+addEventListener('wheel', (e) => setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9)), { passive: true });
+addEventListener('gesturestart', (e) => e.preventDefault()); // iOS Safari: keep pinches for the game, not page zoom
+
+// touch devices get on-screen driving buttons and touch-specific instructions
+const isTouch = matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('touch', isTouch);
+$('hint').innerHTML = isTouch
+  ? '👆 <b>Swipe</b> to look around · 🤏 <b>Pinch</b> to zoom<br>🎮 <b>Arrow keys</b> at the bottom: ▲ gas · ▼ brake · ◀ ▶ steer'
+  : '⌨️ <b>Arrow keys / WASD</b> to drive · <b>Space</b> handbrake<br>🖱️ <b>Drag</b> with the mouse to rotate the camera · <b>Scroll</b> to zoom · <b>Double-click</b> to reset · <b>C</b> switches view';
+$('vsub').textContent = isTouch ? 'tap ‹ › to choose' : '← → to choose';
+document.querySelector('#wasted p').textContent = isTouch ? 'Tap to continue' : 'Press any key or click to continue';
 
 // ---------- player car model (rebuilt when the vehicle choice changes) ----------
 const choice = { id: localStorage.getItem('vehicle') || 'hatch' };
@@ -95,6 +116,7 @@ const overlay = $('overlay');
 let overlayAt = 0;
 function showOverlay(title, text, buttons) {
   overlay.classList.remove('hidden');
+  document.body.classList.add('menu');
   overlayAt = performance.now();
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = text;
@@ -202,7 +224,7 @@ addEventListener('keydown', (e) => {
   const o = ['iso', 'chase', 'third'];
   setCam(o[(o.indexOf(camMode.value) + 1) % o.length]);
 });
-const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); } };
+const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); document.body.classList.remove('menu'); } };
 const newMission = () => startMission(pickMission(Math.random));
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -220,7 +242,6 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
 // touch controls
-if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) $('touch').classList.add('on');
 for (const [id, k] of [['tl', 'l'], ['tr', 'r'], ['tg', 'g'], ['tb', 'b']]) {
   const el = $(id);
   const set = (v) => (e) => { e.preventDefault(); touch[k] = v; el.classList.toggle('on', v); if (v && state === 'ready') begin(); };

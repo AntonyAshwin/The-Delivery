@@ -33,11 +33,35 @@
   .btns { display: flex; gap: 12px; }
   button.b { font-size: 18px; padding: 12px 22px; border: 0; border-radius: 10px; background: #ffd23c; color: #222; font-weight: 700; cursor: pointer; }
   button.b.alt { background: #fff; }
-  #touch { position: fixed; inset: auto 0 14px 0; display: none; justify-content: space-between; padding: 0 16px; pointer-events: none; }
-  #touch.on { display: flex; }
-  #touch .grp { display: flex; gap: 12px; pointer-events: auto; }
-  #touch .t { width: 78px; height: 78px; border-radius: 50%; background: #fff5; border: 2px solid #fff9; color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; }
-  #touch .t.on { background: #ffd23caa; }
+  #hint { font-size: 13px; line-height: 1.6; opacity: .85; max-width: 780px; padding: 0 16px; text-shadow: 0 1px 3px #000; }
+  #pick:not(.on) ~ #hint { display: none; }
+  /* transparent on-screen arrow keys in the keyboard's inverted-T layout, only on touch devices */
+  #touch { --k: 66px; position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; grid-template-columns: repeat(3, var(--k)); grid-template-rows: repeat(2, var(--k)); grid-template-areas: ". up ." "lt dn rt"; gap: 8px; }
+  body.touch #touch { display: grid; }
+  body.menu #touch { visibility: hidden; }
+  #tg { grid-area: up; } #tl { grid-area: lt; } #tb { grid-area: dn; } #tr { grid-area: rt; }
+  #touch .t { border-radius: 14px; background: #ffffff1a; border: 2px solid #ffffff59; box-shadow: inset 0 -4px 0 #0000001f; color: #ffffffd9; font-size: 26px; display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 3px #0008; backdrop-filter: blur(2px); -webkit-touch-callout: none; touch-action: none; }
+  #touch .t.on { background: #ffd23c66; border-color: #ffd23ccc; }
+  body.touch #qBtn { bottom: auto; top: 40px; }
+  @media (max-width: 640px), (max-height: 500px) {
+    #mini { width: 112px; height: 112px; }
+    #arrow { top: 130px; width: 112px; }
+  }
+  @media (max-width: 640px) {
+    #stats { font-size: 12px; max-width: calc(50% - 70px); }
+    #overlay h1 { font-size: 34px; }
+    #pick { gap: 8px; }
+    .arr { width: 42px; height: 42px; font-size: 34px; }
+  }
+  @media (max-height: 500px) {
+    #overlay { gap: 8px; padding: 44px 0 18px; box-sizing: border-box; }
+    #overlay h1 { font-size: 30px; }
+    #pick canvas { width: 200px; height: 105px; }
+    #touch { --k: 54px; gap: 6px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+    #vname { font-size: 16px; margin-top: 2px; }
+    button.b { padding: 8px 20px; font-size: 16px; }
+    #hint { font-size: 12px; line-height: 1.4; }
+  }
   /* GTA-style crash screen: colours drain to b/w while the camera creeps in, then the red title fades up */
   body.wasted #gl, body.wasted #mini { filter: grayscale(1) contrast(1.15) brightness(.8); transition: filter 2.2s ease-in; }
   body.wasted .hud, body.wasted #qBtn, body.wasted #touch { opacity: 0; pointer-events: none; transition: opacity .6s; }
@@ -57,10 +81,10 @@
 <div class="hud" id="camBox"><button data-m="iso" title="Isometric (C)" aria-label="Isometric (C)"><svg viewBox="0 0 24 24"><path d="M12 3l9 5v8l-9 5-9-5V8z M12 12l9-4 M12 12v9 M12 12L3 8"/></svg></button><button data-m="chase" title="Chase (C)" aria-label="Chase (C)"><svg viewBox="0 0 24 24"><rect x="7" y="9" width="10" height="9" rx="2"/><path d="M12 3v3 M9 5l3-3 3 3"/></svg></button><button data-m="third" title="Third person (C)" aria-label="Third person (C)"><svg viewBox="0 0 24 24"><path d="M3 20L9 6h6l6 14 M12 6v14"/></svg></button></div>
 <button id="qBtn" title="Graphics quality" aria-label="Graphics quality">HIGH</button>
 <div id="touch">
-  <div class="grp"><div class="t" id="tl">◀</div><div class="t" id="tr">▶</div></div>
-  <div class="grp"><div class="t" id="tb">▼</div><div class="t" id="tg">▲</div></div>
+  <div class="t" id="tg" aria-label="Accelerate">▲</div>
+  <div class="t" id="tl" aria-label="Steer left">◀</div><div class="t" id="tb" aria-label="Brake / reverse">▼</div><div class="t" id="tr" aria-label="Steer right">▶</div>
 </div>
-<div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><button id="prev" class="arr">‹</button><div class="card"><canvas id="pv" width="440" height="260"></canvas><div id="vname"></div><div id="vsub">← → to choose</div></div><button id="next" class="arr">›</button></div><div class="btns"></div></div>
+<div id="overlay"><h1>Loading map…</h1><p></p><div id="pick"><button id="prev" class="arr">‹</button><div class="card"><canvas id="pv" width="440" height="260"></canvas><div id="vname"></div><div id="vsub">← → to choose</div></div><button id="next" class="arr">›</button></div><div class="btns"></div><div id="hint"></div></div>
 <div id="wasted"><h1>Crashed</h1><p>Press any key or tap to continue</p></div>
 <div id="attr">Map data © OpenStreetMap contributors (ODbL)</div>
 <script type="module" src="/src/main.js"></script>
