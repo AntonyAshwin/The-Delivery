@@ -160,12 +160,15 @@ export function buildWorld(map, scene) {
     // side streets are worn concrete with paver edges; main roads are asphalt
     const main = rd.w >= 9.5 || /primary|secondary|tertiary|trunk/.test(rd.cls || '');
     const sh = main ? shM : shS, as = main ? asM : asS, ext = main ? 0.5 : 0.9;
+    // distinct layer heights so overlapping main/side roads at junctions don't z-fight:
+    // side edge < main edge < side surface < main asphalt
+    const shY = main ? 0.05 : 0.04, asY = main ? 0.07 : 0.06;
     for (let k = 0; k < rd.pts.length; k++) {
       const p = rd.pts[k];
-      disc(sh, p, hw + ext, 0.05); disc(as, p, hw, 0.07);
+      disc(sh, p, hw + ext, shY); disc(as, p, hw, asY);
       if (k < rd.pts.length - 1) {
         const q = rd.pts[k + 1];
-        ribbon(sh, p, q, hw + ext, 0.05); ribbon(as, p, q, hw, 0.07);
+        ribbon(sh, p, q, hw + ext, shY); ribbon(as, p, q, hw, asY);
         if (rd.w >= 9.5) ribbon(ln, p, q, 0.08, 0.09);
         segs.push({ p, q, hw });
         roadGrid.add(segs.length - 1, Math.min(p[0], q[0]) - hw - 2, Math.min(p[1], q[1]) - hw - 2, Math.max(p[0], q[0]) + hw + 2, Math.max(p[1], q[1]) + hw + 2);

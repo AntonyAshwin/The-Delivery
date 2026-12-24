@@ -167,7 +167,17 @@ function pickMission(rand) {
   throw new Error('no mission found');
 }
 
+let crashAt = 0;
+function showCrash() {
+  crashAt = performance.now();
+  overlay.classList.add('hidden');
+  document.body.classList.add('wasted');
+}
+// any key / click / tap after the title has appeared goes back to the start screen
+const crashSkippable = (e) => state === 'crashed' && !e.repeat && performance.now() - crashAt > 900;
+
 function startMission(m) {
+  document.body.classList.remove('wasted');
   mission = m;
   car = createCar(m.sx, m.sy, m.th, playerVeh());
   traffic.clearArea(m.sx, m.sy, 45);
@@ -194,18 +204,18 @@ addEventListener('keydown', (e) => {
 });
 const begin = () => { if (state === 'ready') { state = 'playing'; t0 = performance.now(); overlay.classList.add('hidden'); } };
 const newMission = () => startMission(pickMission(Math.random));
-const retry = () => startMission(mission);
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (state === 'crashed') { if (crashSkippable(e)) newMission(); return; }
   if (state === 'ready' && e.code === 'ArrowLeft') chooseVehicle(-1);
   else if (state === 'ready' && e.code === 'ArrowRight') chooseVehicle(1);
-  else if (state === 'ready' && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
-  else if (e.code === 'Space' && (state === 'crashed' || state === 'won') && !e.repeat && performance.now() - overlayAt > 400) newMission(); // the delay stops a handbrake press from skipping the result
-  else if (e.code === 'KeyR') retry();
-  else if (e.code === 'KeyN') newMission();
-  else if (e.code === 'Enter' && (state === 'crashed' || state === 'won')) (state === 'won' ? newMission : retry)();
+  else if (state === 'ready' && !e.repeat && ['ArrowUp', 'KeyW', 'Enter', 'Space'].includes(e.code)) begin();
+  else if (e.code === 'Space' && state === 'won' && !e.repeat && performance.now() - overlayAt > 400) newMission(); // the delay stops a handbrake press from skipping the result
+  else if (e.code === 'KeyR' || e.code === 'KeyN') newMission();
+  else if (e.code === 'Enter' && state === 'won') newMission();
 });
+addEventListener('pointerdown', (e) => { if (crashSkippable(e)) newMission(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
@@ -363,10 +373,10 @@ function frame(now) {
     if (hit) {
       state = 'crashed';
       window.__lastHit = { hit, x: car.x, y: car.y, th: car.th, vx: car.vx };
-      showOverlay('💥 Crashed!', `You hit a ${hit} after ${elapsed.toFixed(1)} s. Instant fail.`, [['Retry this route', retry], ['New random route', newMission, true]]);
+      showCrash();
     } else if (Math.hypot(car.x - mission.gx, car.y - mission.gy) < 5) {
       state = 'won';
-      showOverlay('🏁 You made it!', `Time: ${elapsed.toFixed(1)} s`, [['New random route', newMission], ['Replay this route', retry, true]]);
+      showOverlay('🏁 You made it!', `Time: ${elapsed.toFixed(1)} s`, [['Next delivery', newMission]]);
     }
   }
 
@@ -413,6 +423,9 @@ function frame(now) {
     tpCam.lookAt(tpLook);
   }
   const active = mode === 'third' ? tpCam : camera;
+  // slow push-in on the wreck while crashed
+  const cz = state === 'crashed' ? 1 + 0.8 * (1 - Math.exp(-(now - crashAt) / 1800)) : 1;
+  for (const c of [camera, tpCam]) if (c.zoom !== cz) { c.zoom = cz; c.updateProjectionMatrix(); }
   sun.target.position.copy(camTarget);
   sun.position.copy(camTarget).add(tmp.set(-60, 110, 50));
   pipeline.render(active);
